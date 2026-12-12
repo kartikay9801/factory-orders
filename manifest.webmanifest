@@ -1,7 +1,7 @@
 {
-  "name": "Factory Orders",
-  "short_name": "Orders",
-  "description": "Slugs & circles - orders, deliveries, pending",
+  "name": "Vakharia Aluminum Orders",
+  "short_name": "Vakharia",
+  "description": "Vakharia Aluminum - orders, deliveries, pending",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

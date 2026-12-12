@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f2a5f">
-<title>Factory Orders</title>
+<title>Vakharia Aluminum - Orders</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Factory Orders">
+<meta name="apple-mobile-web-app-title" content="Vakharia">
 <script>window.FO_API_URL = "https://script.google.com/macros/s/AKfycbx_8kTpEntnJ1sS5b6uZ0Mq5GOjwqmkWxk_txXMCgQEao5QGEBTJxZ9SSKUBTxrFzMg/exec";</script>
 
 <style>
@@ -323,7 +323,7 @@ function forget() { S.token = ''; S.user = null; S.data = null; S.admin = null; 
 function showLogin(note) { call('needsSetup').then(ns => ns ? loginView(true, note) : loginView(false, note)).catch(e => loginView(false, e.message)); }
 function loginView(setup, note) {
   document.getElementById('app').innerHTML = `<div class="login-wrap"><div class="login">
-    <div class="logo"><div class="mark">FO</div><div>Factory Orders<small>Slugs &amp; Circles · Orders &amp; Deliveries</small></div></div>
+    <div class="logo"><div class="mark">VA</div><div>Vakharia Aluminum<small>Orders &amp; Deliveries</small></div></div>
     ${note ? `<div class="alert bad">${esc(note)}</div>` : ''}
     ${setup ? `<p>First-time setup. Enter the 6-digit code from the script editor log, then create the admin login.</p>
       ${f('Setup code', '<input id="sc" inputmode="numeric">')}${f('Your username', '<input id="su" autocapitalize="none">')}
@@ -359,7 +359,7 @@ function render() {
   const body = { dash: viewDash, order: viewOrder, deliv: viewDeliv, clients: viewClients, admin: viewAdmin }[S.tab]();
   document.getElementById('app').innerHTML = `<div class="shell">
     <aside class="side">
-      <div class="logo"><div class="mark">FO</div><div>Factory Orders<small>Slugs &amp; Circles</small></div></div>
+      <div class="logo"><div class="mark">VA</div><div>Vakharia Aluminum<small>Orders &amp; Deliveries</small></div></div>
       ${tabs.map(t => `<button class="navbtn ${S.tab === t[0] ? 'on' : ''}" onclick="go('${t[0]}')">${I[t[2]]}${t[1]}</button>`).join('')}
       <div class="me"><b>${esc(S.user.name)}</b>${esc(S.user.user)} · ${esc(S.user.role)}<br><button onclick="logout()">Log out</button></div>
     </aside>
