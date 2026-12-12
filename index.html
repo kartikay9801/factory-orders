@@ -22,6 +22,8 @@
     --shadow: 0 1px 2px rgba(15,23,42,.06), 0 4px 14px rgba(15,23,42,.05);
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  button, .btn, a, select { touch-action: manipulation; }
+  .btn:active, .seg button:active, .tabbar button:active, .navbtn:active { transform: scale(.97); filter: brightness(.95); }
   html, body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
   button, input, select, textarea { font: inherit; color: inherit; }
   .num { font-variant-numeric: tabular-nums; }
@@ -194,10 +196,12 @@
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   #toast svg { width: 20px; height: 20px; color: #4ade80; flex: none; }
   @media (max-width: 899px) { #toast { bottom: calc(84px + env(safe-area-inset-bottom)); } }
-  #busy { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 60; display: none; overflow: hidden; }
-  #busy::before { content: ""; position: absolute; height: 100%; width: 40%; background: var(--brand2); animation: slide 1s infinite ease-in-out; }
+  #busy { position: fixed; top: calc(env(safe-area-inset-top) + 10px); left: 50%; transform: translateX(-50%); z-index: 60; display: none; align-items: center; gap: 10px;
+    background: #0f172a; color: #fff; padding: 10px 18px; border-radius: 999px; font-size: 15px; font-weight: 600; box-shadow: 0 8px 24px rgba(15,23,42,.25); white-space: nowrap; }
+  #busy .spin { width: 16px; height: 16px; border: 2.5px solid rgba(255,255,255,.35); border-top-color: #fff; border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes slide { from { left: -40%; } to { left: 100%; } }
-  body.busy button { pointer-events: none; }
+  body.busy .btn.pri { pointer-events: none; opacity: .6; }
 
 
   /* ---------- charts ---------- */
@@ -266,7 +270,7 @@
 </style>
 </head>
 <body>
-<div id="busy"></div>
+<div id="busy"><span class="spin"></span><span id="busyt">Loading…</span></div>
 <div id="app"></div>
 <div id="modal"></div>
 <div id="toast"></div>
@@ -323,8 +327,12 @@ function call(fn, ...args) {
     .then(r => { if (!r.ok) fail(r.error); return r.data; });
 }
 let busyN = 0;
-function busy(on) { busyN = Math.max(0, busyN + (on ? 1 : -1)); document.getElementById('busy').style.display = busyN ? 'block' : 'none'; document.body.classList.toggle('busy', !!busyN); }
-function run(p) { busy(true); return p.finally(() => busy(false)); }
+function busy(on, label) {
+  busyN = Math.max(0, busyN + (on ? 1 : -1));
+  if (on && label) document.getElementById('busyt').textContent = label;
+  document.getElementById('busy').style.display = busyN ? 'flex' : 'none'; document.body.classList.toggle('busy', !!busyN);
+}
+function run(p, label) { busy(true, label || 'Loading…'); return p.finally(() => busy(false)); }
 
 /* ---------------- small helpers ---------------- */
 function esc(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -360,9 +368,20 @@ function onField(e) {
 /* ---------------- login ---------------- */
 function boot() {
   if (!S.token) return showLogin();
-  run(call('whoami', S.token).then(u => { S.user = u; return load(); })).catch(() => showLogin());
+  let cached = null;
+  try { cached = JSON.parse(localStorage.getItem('fo_cache') || 'null'); } catch (e) {}
+  if (cached && cached.user) { S.data = cached; S.user = cached.user; render(); }
+  const p = call('getData', S.token).then(applyData);
+  (cached ? p : run(p)).catch(e => { if (!S.token) return; if (!cached) showLogin(e.message); else toast(e.message); });
 }
-function forget() { S.token = ''; S.user = null; S.data = null; S.admin = null; localStorage.removeItem('fo_token'); }
+function applyData(d) {
+  S.data = d; S.user = d.user;
+  try { localStorage.setItem('fo_cache', JSON.stringify(d)); } catch (e) {}
+  const a = document.activeElement, typing = a && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && !document.getElementById('modal').innerHTML;
+  if (typing) S.needRender = true; else render();
+  maybeTut();
+}
+function forget() { S.token = ''; S.user = null; S.data = null; S.admin = null; localStorage.removeItem('fo_token'); localStorage.removeItem('fo_cache'); }
 function showLogin(note) { call('needsSetup').then(ns => ns ? loginView(true, note) : loginView(false, note)).catch(e => loginView(false, e.message)); }
 function loginView(setup, note) {
   document.getElementById('app').innerHTML = `<div class="login-wrap"><div class="login">
@@ -382,7 +401,7 @@ function loginView(setup, note) {
 }
 function v(id) { const el = document.getElementById(id); return el ? el.value : ''; }
 function doLogin() {
-  run(call('login', v('lu'), v('lp'))).then(r => { S.token = r.token; S.user = r.user; localStorage.setItem('fo_token', r.token); return load(); })
+  run(call('login', v('lu'), v('lp')), 'Logging in…').then(r => { S.token = r.token; S.user = r.user; localStorage.setItem('fo_token', r.token); return load(); })
     .catch(e => loginView(false, e.message));
 }
 function doSetup() {
@@ -398,8 +417,8 @@ const TABS = [['dash', 'Home', 'home'], ['order', 'New Order', 'order'], ['deliv
 const BAR = ['order', 'deliv', 'dash', 'activity', 'clients'];
 const TITLES = { dash: 'Dashboard', order: 'New order', deliv: 'Record delivery', activity: 'Activity', clients: 'Clients', admin: 'Admin' };
 function roleName(r) { return r === 'admin' ? 'Admin' : 'Office staff'; }
-function load() { return run(call('getData', S.token)).then(d => { S.data = d; S.user = d.user; render(); maybeTut(); }); }
-function go(t) { S.tab = t; S.err = null; window.scrollTo(0, 0); if (t === 'admin') loadAdmin(); else render(); }
+function load() { return run(call('getData', S.token)).then(applyData); }
+function go(t) { S.needRender = false; S.tab = t; S.err = null; window.scrollTo(0, 0); if (t === 'admin') loadAdmin(); else render(); }
 function render() {
   if (!S.user || !S.data) return;
   const tabs = TABS.filter(t => t[0] !== 'admin' || S.user.role === 'admin');
@@ -422,7 +441,7 @@ function render() {
   if (S.tab === 'order') orderLive();
   if (S.tab === 'deliv') delivLive();
 }
-function refresh() { (S.tab === 'admin' ? loadAdmin() : load()).then(() => toast('Up to date')).catch(e => toast(e.message)); }
+function refresh() { (S.tab === 'admin' ? loadAdmin() : run(call('getData', S.token), 'Refreshing…').then(applyData)).then(() => toast('Up to date')).catch(e => toast(e.message)); }
 function meMenu() {
   openModal(`<h2>${esc(S.user.name)}<button class="btn sm ghost" onclick="closeModal()">${I.x}</button></h2>
     <p class="muted">Logged in as <b>${esc(S.user.user)}</b> (${roleName(S.user.role)})</p>
@@ -717,10 +736,10 @@ function saveOrder() {
     const round = l.shape === 'Round';
     return Object.assign({}, l, { shape: round ? 'Round' : 'Rectangular', dia: round ? l.dia : '', len: round ? '' : l.len, wid: round ? '' : l.wid });
   }) });
-  run(call('saveOrder', S.token, body)).then(r => {
+  run(call('saveOrder', S.token, body), 'Saving order…').then(r => {
     S.err = null; S.order = newOrder();
     toast(`Saved ${r.no} · ${r.lines} size${r.lines === 1 ? '' : 's'} · ${n(r.kg)} kg`);
-    window.scrollTo(0, 0); return load();
+    window.scrollTo(0, 0); applyData(r.fresh);
   }).catch(showErr);
 }
 
@@ -767,10 +786,10 @@ function saveDelivery() {
   const dv = S.deliv;
   if (!dv.client) return showErr(new Error('Pick the client first'));
   const items = Object.keys(dv.items).map(lid => ({ lid, kg: dv.items[lid].kg, pcs: dv.items[lid].pcs })).filter(x => String(x.kg).trim() !== '');
-  run(call('saveDelivery', S.token, { challan: dv.challan, date: dv.date, vehicle: dv.vehicle, remarks: dv.remarks, items })).then(r => {
+  run(call('saveDelivery', S.token, { challan: dv.challan, date: dv.date, vehicle: dv.vehicle, remarks: dv.remarks, items }), 'Saving delivery…').then(r => {
     S.err = null; S.deliv = newDeliv();
     toast(`Saved challan ${r.challan} · ${n(r.kg)} kg to ${r.client}`);
-    window.scrollTo(0, 0); return load();
+    window.scrollTo(0, 0); applyData(r.fresh);
   }).catch(showErr);
 }
 
@@ -807,8 +826,8 @@ function clientForm(code, keepErr) {
 }
 function saveClient() {
   const c = Object.assign({}, S.cf);
-  run(call('saveClient', S.token, c)).then(r => {
-    closeModal(); toast((c.code ? 'Updated ' : 'Added ') + r.name + ' (' + r.code + ')'); return load();
+  run(call('saveClient', S.token, c), c.code ? 'Saving…' : 'Adding client…').then(r => {
+    closeModal(); toast((c.code ? 'Updated ' : 'Added ') + r.name + ' (' + r.code + ')'); applyData(r.fresh);
   }).catch(e => { S.cfErr = e.message; clientForm(); });
 }
 
