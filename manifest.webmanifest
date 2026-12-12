@@ -1,7 +1,7 @@
 {
-  "name": "Vakharia Aluminum Orders",
+  "name": "Vakharia Aluminium Orders",
   "short_name": "Vakharia",
-  "description": "Vakharia Aluminum - orders, deliveries, pending",
+  "description": "Vakharia Aluminium - orders, deliveries, pending",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
