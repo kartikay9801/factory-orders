@@ -15,7 +15,7 @@
 <script>window.FO_API_URL = "https://script.google.com/macros/s/AKfycbx_8kTpEntnJ1sS5b6uZ0Mq5GOjwqmkWxk_txXMCgQEao5QGEBTJxZ9SSKUBTxrFzMg/exec";</script>
 
 <style>
-  :root { --tabh: 62px;
+  :root { --tabh: 58px; --sab: max(0px, calc(env(safe-area-inset-bottom) - 12px));
     --bg: #f3f5fa; --card: #fff; --ink: #0f172a; --ink2: #334155; --muted: #64748b; --line: #e2e8f0; --line2: #cbd5e1;
     --brand: #0f2a5f; --brand2: #1d4ed8; --brand-soft: #e8efff; --ok: #15803d; --ok-soft: #e7f6ec;
     --warn: #b45309; --warn-soft: #fff4e0; --bad: #c81e1e; --bad-soft: #fdecec; --r: 14px;
@@ -52,12 +52,18 @@
     .side { display: none; }
     .top { padding: calc(12px + env(safe-area-inset-top)) 16px 10px; }
     .top h1 { font-size: 19px; }
+    html, body { font-size: 16px; }
+    .f label { font-size: 13.5px; }
+    .tabbar button { font-size: 12px; }
+    .tabbar button svg { width: 25px; height: 25px; }
+    .seg button { font-size: 15px; }
     .avatar { display: grid; }
-    main { padding: 2px 12px calc(96px + env(safe-area-inset-bottom)); }
-    .tabbar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: #fff; border-top: 1px solid var(--line); box-sizing: border-box; height: calc(var(--tabh) + env(safe-area-inset-bottom)); padding: 6px 4px env(safe-area-inset-bottom); align-items: center; }
+    main { padding: 2px 12px calc(84px + var(--sab)); }
+    .tabbar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: #fff; border-top: 1px solid var(--line); box-sizing: border-box; height: calc(var(--tabh) + var(--sab)); padding: 0 6px var(--sab); align-items: stretch; justify-content: space-between; }
     .top { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
     .f input, .f select, .f textarea, .search { font-size: 16px; }
-    .tabbar button { flex: 1; border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; color: var(--muted); padding: 4px 0; cursor: pointer; }
+    .tabbar button { flex: 1 1 0; min-width: 0; border: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; color: var(--muted); padding: 0; cursor: pointer; white-space: nowrap; }
+    .tabbar button span { display: block; text-align: center; width: 100%; }
     .tabbar button svg { width: 23px; height: 23px; }
     .tabbar button.on { color: var(--brand2); font-weight: 600; }
     .hide-m { display: none !important; }
@@ -149,7 +155,7 @@
   .stickybar { position: sticky; bottom: 0; z-index: 4; background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 -4px 20px rgba(15,23,42,.08); padding: 12px 14px; display: flex; align-items: center; gap: 12px; margin-top: 6px; }
   .stickybar .tot { font-size: 13px; color: var(--muted); }
   .stickybar .tot b { display: block; color: var(--ink); font-size: 17px; }
-  @media (max-width: 899px) { .stickybar { bottom: calc(var(--tabh) + env(safe-area-inset-bottom)); margin: 0 -12px; border-radius: 16px 16px 0 0; border-bottom: 0; padding: 12px 16px; } }
+  @media (max-width: 899px) { .stickybar { bottom: calc(var(--tabh) + var(--sab)); margin: 0 -12px; border-radius: 16px 16px 0 0; border-bottom: 0; padding: 12px 16px; } }
   .dl { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; display: grid; grid-template-columns: 1fr 150px 110px; gap: 10px 14px; align-items: center; background: #fff; }
   .dl.has { border-color: var(--brand2); box-shadow: 0 0 0 2px rgba(29,78,216,.12); }
   .dl .info .t { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-weight: 600; }
@@ -222,6 +228,31 @@
   .dleg .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #tip { position: fixed; z-index: 70; pointer-events: none; background: #0f172a; color: #fff; font-size: 12.5px; padding: 7px 10px; border-radius: 8px; max-width: 240px; display: none; line-height: 1.35; box-shadow: 0 6px 18px rgba(0,0,0,.2); }
 
+
+  /* ---------- activity + tour ---------- */
+  .kpis.two { grid-template-columns: 1fr 1fr; }
+  .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .acts .card { margin: 0; }
+  @media (max-width: 899px) { .acts { grid-template-columns: 1fr; gap: 12px; } }
+  .act { border-top: 1px solid var(--line); padding: 12px 0; }
+  .act:first-of-type { border-top: 0; padding-top: 2px; }
+  .act.dead { opacity: .55; }
+  .act .ah { display: flex; justify-content: space-between; gap: 10px; font-size: 14.5px; }
+  .act .as { color: var(--muted); font-size: 12.5px; margin: 2px 0 6px; }
+  .act .al { font-size: 13px; line-height: 1.9; }
+  .act .ab { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .act .ab svg { width: 13px; height: 13px; }
+  .vcol { display: flex; flex-direction: column; gap: 8px; }
+  .vcol .btn { justify-content: flex-start; }
+  .tut { text-align: center; padding: 6px 2px 0; }
+  .tut .ti { width: 64px; height: 64px; border-radius: 18px; background: #eef3ff; color: var(--brand2); display: grid; place-items: center; margin: 4px auto 14px; }
+  .tut .ti svg { width: 32px; height: 32px; }
+  .tut h3 { margin: 0 0 6px; font-size: 19px; }
+  .tut p { color: var(--ink2); margin: 0 auto 16px; max-width: 340px; line-height: 1.5; }
+  .tut .dots { display: flex; justify-content: center; gap: 6px; margin-bottom: 18px; }
+  .tut .dots span { width: 7px; height: 7px; border-radius: 50%; background: var(--line2); }
+  .tut .dots span.on { background: var(--brand2); width: 18px; border-radius: 4px; }
+
   /* ---------- login ---------- */
   .login-wrap { min-height: 100vh; display: grid; place-items: center; padding: 20px; background: radial-gradient(1200px 600px at 10% -10%, #2b4f9e 0%, transparent 60%), linear-gradient(160deg, #0f2a5f, #091a3d); }
   .login { width: 100%; max-width: 380px; background: #fff; border-radius: 20px; padding: 28px 24px; box-shadow: 0 20px 60px rgba(0,0,0,.35); }
@@ -253,6 +284,9 @@ const S = {
 
 /* ---------------- icons ---------------- */
 const I = {
+  home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>',
+  activity: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  help: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .5c0 1.5-2.5 2-2.5 3.5"/><path d="M12 17h.01"/></svg>',
   dash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>',
   order: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 12v6M9 15h6"/></svg>',
   deliv: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 4h13v11H1zM14 8h4l4 4v3h-8"/><circle cx="5.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/></svg>',
@@ -354,19 +388,21 @@ function doSetup() {
 function logout() { call('logout', S.token).catch(() => {}); forget(); closeModal(); showLogin(); }
 
 /* ---------------- shell ---------------- */
-const TABS = [['dash', 'Pending', 'dash'], ['order', 'New Order', 'order'], ['deliv', 'Delivery', 'deliv'], ['clients', 'Clients', 'clients'], ['admin', 'Admin', 'admin']];
-const TITLES = { dash: 'Pending orders', order: 'New order', deliv: 'Record delivery', clients: 'Clients', admin: 'Admin' };
-function load() { return run(call('getData', S.token)).then(d => { S.data = d; S.user = d.user; render(); }); }
+const TABS = [['dash', 'Home', 'home'], ['order', 'New Order', 'order'], ['deliv', 'Delivery', 'deliv'], ['activity', 'Activity', 'activity'], ['clients', 'Clients', 'clients'], ['admin', 'Admin', 'admin']];
+const BAR = ['order', 'deliv', 'dash', 'activity', 'clients'];
+const TITLES = { dash: 'Dashboard', order: 'New order', deliv: 'Record delivery', activity: 'Activity', clients: 'Clients', admin: 'Admin' };
+function roleName(r) { return r === 'admin' ? 'Admin' : 'Office staff'; }
+function load() { return run(call('getData', S.token)).then(d => { S.data = d; S.user = d.user; render(); maybeTut(); }); }
 function go(t) { S.tab = t; S.err = null; window.scrollTo(0, 0); if (t === 'admin') loadAdmin(); else render(); }
 function render() {
   if (!S.user || !S.data) return;
   const tabs = TABS.filter(t => t[0] !== 'admin' || S.user.role === 'admin');
-  const body = { dash: viewDash, order: viewOrder, deliv: viewDeliv, clients: viewClients, admin: viewAdmin }[S.tab]();
+  const body = { dash: viewDash, order: viewOrder, deliv: viewDeliv, activity: viewActivity, clients: viewClients, admin: viewAdmin }[S.tab]();
   document.getElementById('app').innerHTML = `<div class="shell">
     <aside class="side">
       <div class="logo"><div class="mark">VA</div><div>Vakharia Aluminium<small>Orders &amp; Deliveries</small></div></div>
       ${tabs.map(t => `<button class="navbtn ${S.tab === t[0] ? 'on' : ''}" onclick="go('${t[0]}')">${I[t[2]]}${t[1]}</button>`).join('')}
-      <div class="me"><b>${esc(S.user.name)}</b>${esc(S.user.user)} · ${esc(S.user.role)}<br><button onclick="logout()">Log out</button></div>
+      <div class="me"><b>${esc(S.user.name)}</b>${esc(S.user.user)} · ${roleName(S.user.role)}<br><button onclick="logout()">Log out</button></div>
     </aside>
     <div class="content">
       <div class="top"><div><h1>${TITLES[S.tab]}</h1><div class="sub">Updated ${esc(S.data.updated)}</div></div>
@@ -374,7 +410,7 @@ function render() {
         <button class="avatar" onclick="meMenu()">${esc(initials(S.user.name))}</button></div></div>
       <main>${body}</main>
     </div>
-    <nav class="tabbar">${tabs.map(t => `<button class="${S.tab === t[0] ? 'on' : ''}" onclick="go('${t[0]}')">${I[t[2]]}${t[1]}</button>`).join('')}</nav>
+    <nav class="tabbar">${BAR.map(id => TABS.find(t => t[0] === id)).map(t => `<button class="${S.tab === t[0] ? 'on' : ''} ${t[0] === 'dash' ? 'home' : ''}" onclick="go('${t[0]}')">${I[t[2]]}<span>${t[1]}</span></button>`).join('')}</nav>
   </div>`;
   if (S.tab === 'order') orderLive();
   if (S.tab === 'deliv') delivLive();
@@ -382,8 +418,10 @@ function render() {
 function refresh() { (S.tab === 'admin' ? loadAdmin() : load()).then(() => toast('Up to date')).catch(e => toast(e.message)); }
 function meMenu() {
   openModal(`<h2>${esc(S.user.name)}<button class="btn sm ghost" onclick="closeModal()">${I.x}</button></h2>
-    <p class="muted">Logged in as <b>${esc(S.user.user)}</b> (${esc(S.user.role)})</p>
-    <button class="btn danger" onclick="logout()">Log out</button>`);
+    <p class="muted">Logged in as <b>${esc(S.user.user)}</b> (${roleName(S.user.role)})</p>
+    <div class="vcol">${S.user.role === 'admin' ? `<button class="btn" onclick="closeModal();go('admin')">${I.admin}Admin: logins, corrections, log</button>` : ''}
+    <button class="btn" onclick="closeModal();showTut()">${I.help}Show the tour again</button>
+    <button class="btn danger" onclick="logout()">Log out</button></div>`);
 }
 function openModal(html) { document.getElementById('modal').innerHTML = `<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal">${html}</div></div>`; }
 function closeModal() { document.getElementById('modal').innerHTML = ''; }
@@ -449,16 +487,16 @@ function viewCharts() {
       <div class="big num">${n(c.monthKg, 0)} <small>kg · ${c.monthChallans} challan${c.monthChallans === 1 ? '' : 's'}</small></div>
       <div class="cmp">${cmp}</div>
       <div class="plot">${grid(dmax)}<div class="cols">${cols}</div></div><div class="xl">${ticks}</div>
-      <div class="legend"><span><span class="sw" style="background:${COL.circle}"></span>Circles</span><span><span class="sw" style="background:${COL.slug}"></span>Slugs</span>${c.daily.some(d => d.patti) ? `<span><span class="sw" style="background:${COL.slots[2]}"></span>Patti</span>` : ''}<span class="muted">kg delivered per day · tap a bar</span></div>
+      <div class="legend"><span><span class="sw" style="background:${COL.circle}"></span>Circles</span><span><span class="sw" style="background:${COL.slug}"></span>Slugs</span>${c.daily.some(d => d.patti) ? `<span><span class="sw" style="background:${COL.slots[2]}"></span>Patti</span>` : ''}</div>
     </div>
     <div class="card"><h2>By product</h2>
       <div class="seg" style="height:36px;margin-bottom:14px">${[['pkg', 'Pending'], ['okg', 'Ordered'], ['dkg', 'Delivered']].map(x => `<button class="${pm === x[0] ? 'on' : ''}" onclick="S.prodMetric='${x[0]}';render()">${x[1]}</button>`).join('')}</div>
       ${donut(prodItems, kshort(ptot), 'kg ' + pl)}
     </div>
-    <div class="card"><h2>Pending by client <span class="hint">share of ${n(S.data.totals.pkg, 0)} kg</span></h2>
+    <div class="card"><h2>Pending by client</h2>
       ${donut(top, kshort(S.data.totals.pkg), 'kg pending')}
     </div>
-    <div class="card"><h2>Ordered vs delivered <span class="hint">last 6 months, kg</span></h2>
+    <div class="card"><h2>Ordered vs delivered (6 months)</h2>
       <div class="plot">${grid(mmax)}<div class="cols" style="gap:10px">${mcols}</div></div>
       <div class="xl" style="gap:10px">${c.months.map(m => `<span>${esc(m.label)}</span>`).join('')}</div>
       <div class="legend"><span><span class="sw" style="background:${COL.ordered}"></span>Ordered</span><span><span class="sw" style="background:${COL.delivered}"></span>Delivered</span></div>
@@ -474,6 +512,76 @@ document.addEventListener('pointerover', e => {
   tip.style.top = Math.max(8, b.top - h - 8) + 'px';
 });
 document.addEventListener('scroll', () => { document.getElementById('tip').style.display = 'none'; }, true);
+
+
+/* ---------------- activity ---------------- */
+function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function dmy(s) { const p = String(s).split('-'); return p.length === 3 ? p[2] + '-' + p[1] + '-' + p[0] : s; }
+function viewActivity() {
+  const a = S.data.activity || { orders: [], dels: [], today: ymd(new Date()), people: {} };
+  const per = S.actPer || 'today', who = S.actWho || '';
+  const t = new Date(a.today + 'T00:00:00');
+  const start = per === 'today' ? a.today : per === 'week' ? ymd(new Date(t.getTime() - ((t.getDay() + 6) % 7) * 864e5)) : a.today.slice(0, 8) + '01';
+  const ok = x => x.date >= start && x.date <= a.today && (!who || x.by === who);
+  const group = (rows, key) => {
+    const g = {};
+    rows.filter(ok).forEach(r => {
+      const k = r[key];
+      if (!g[k]) g[k] = Object.assign({}, r, { lines: [], kg: 0, live: 0 });
+      g[k].lines.push(r);
+      const dead = r.cancelled || r.voided;
+      if (!dead) { g[k].kg += r.kg; g[k].live++; }
+    });
+    return Object.values(g).sort((p, q) => q.date.localeCompare(p.date) || String(q.at).localeCompare(String(p.at)));
+  };
+  const ords = group(a.orders, 'no'), dels = group(a.dels, 'challan');
+  const okg = ords.reduce((s, o) => s + o.kg, 0), dkg = dels.reduce((s, o) => s + o.kg, 0);
+  const label = { today: 'today', week: 'this week', month: 'this month' }[per];
+  const people = Object.keys(a.people || {}).map(u => [u, a.people[u]]).sort((p, q) => p[1].localeCompare(q[1]));
+  const item = (o, isDel) => `<div class="act ${o.live ? '' : 'dead'}">
+      <div class="ah"><b>${esc(o.client)}</b><span class="num">${n(o.kg)} kg</span></div>
+      <div class="as">${isDel ? 'Challan ' + esc(o.challan) + (o.vehicle ? ' · ' + esc(o.vehicle) : '') : esc(o.no) + ' · ' + esc(o.source) + (o.ref ? ' ' + esc(o.ref) : '')} · ${dmy(o.date)}${o.live ? '' : ' · <span class="badge bad">' + (isDel ? 'voided' : 'cancelled') + '</span>'}</div>
+      <div class="al">${o.lines.map(l => `<span class="chip">${esc(l.sku)}</span> ${n(l.kg)} kg`).join('<br>')}</div>
+      <div class="ab">${I.user}${esc(o.byName || o.by)} · ${esc(o.at)}</div></div>`;
+  return `<div class="toolbar">
+      <div class="seg" style="height:40px;min-width:260px">${[['today', 'Today'], ['week', 'This week'], ['month', 'This month']].map(x => `<button class="${per === x[0] ? 'on' : ''}" onclick="S.actPer='${x[0]}';render()">${x[1]}</button>`).join('')}</div>
+      ${S.user.role === 'admin' ? `<div class="f" style="min-width:180px"><select onchange="S.actWho=this.value;render()"><option value="">Everyone</option>${people.map(p => `<option value="${esc(p[0])}" ${who === p[0] ? 'selected' : ''}>${esc(p[1])}</option>`).join('')}</select></div>` : ''}
+    </div>
+    <div class="kpis two">
+      <div class="kpi"><div class="l">Orders ${label}</div><div class="v num">${n(okg)} <small>kg · ${ords.length} order${ords.length === 1 ? '' : 's'}</small></div></div>
+      <div class="kpi"><div class="l">Delivered ${label}</div><div class="v num">${n(dkg)} <small>kg · ${dels.length} challan${dels.length === 1 ? '' : 's'}</small></div></div>
+    </div>
+    <div class="acts">
+      <div class="card"><h2>Orders</h2>${ords.map(o => item(o, false)).join('') || `<div class="empty">No orders ${label}.</div>`}</div>
+      <div class="card"><h2>Deliveries</h2>${dels.map(o => item(o, true)).join('') || `<div class="empty">No deliveries ${label}.</div>`}</div>
+    </div>`;
+}
+
+/* ---------------- first-login tour ---------------- */
+function tutSteps() {
+  const s = [
+    ['home', 'Welcome', 'This app keeps every order and delivery of Vakharia Aluminium in one place. A quick 30-second tour.'],
+    ['home', 'Home', 'The middle button. Shows what is still to be delivered: total kg, each client, and charts. Tap a client to see its sizes.'],
+    ['order', 'New Order', 'When an order comes in: pick the client, how it came (PO / Email / Verbal), then add one card per size with the kg.'],
+    ['deliv', 'Delivery', 'When goods leave the factory: pick the client, type the challan number, and enter the kg against each size that went out.'],
+    ['activity', 'Activity', 'Orders and deliveries entered today, this week or this month, and who entered each one.'],
+    ['clients', 'Clients', 'All client details. Tap a phone number to call. A new client must be added here before entering their order.']
+  ];
+  if (S.user.role === 'admin') s.push(['admin', 'Admin', 'Tap your initials at the top right, then Admin, to add logins for office staff, correct mistakes and see the full log.']);
+  s.push(['check', 'All set', 'Every entry is saved with your name and the time. To see this tour again, tap your initials at the top right.']);
+  return s;
+}
+function maybeTut() { if (S.tutSeen) return; S.tutSeen = true; if (!localStorage.getItem('fo_tut_' + S.user.user)) showTut(); }
+function showTut() { S.tutI = 0; tutStep(); }
+function tutStep() {
+  const st = tutSteps(), i = S.tutI, x = st[i], last = i === st.length - 1;
+  openModal(`<div class="tut"><div class="ti">${I[x[0]]}</div><h3>${esc(x[1])}</h3><p>${esc(x[2])}</p>
+    <div class="dots">${st.map((_, j) => `<span class="${j === i ? 'on' : ''}"></span>`).join('')}</div>
+    <div class="row">${last ? '' : `<button class="btn ghost" onclick="tutDone()">Skip</button>`}<span class="grow"></span>
+    ${i ? `<button class="btn" onclick="S.tutI--;tutStep()">Back</button>` : ''}
+    <button class="btn pri" onclick="${last ? 'tutDone()' : 'S.tutI++;tutStep()'}">${last ? 'Start' : 'Next'}</button></div></div>`);
+}
+function tutDone() { localStorage.setItem('fo_tut_' + S.user.user, '1'); closeModal(); }
 
 /* ---------------- dashboard ---------------- */
 function viewDash() {
@@ -510,12 +618,12 @@ function viewDash() {
     <div class="kpi hero"><div class="l">Pending to deliver</div><div class="v num">${n(t.pkg)} <small>kg</small></div></div>
     <div class="kpi"><div class="l">Pending value</div><div class="v num">${rs(t.pval)}</div></div>
     <div class="kpi ${t.overdue ? 'red' : ''}"><div class="l">Overdue</div><div class="v num">${n(t.overdue)} <small>kg</small></div></div>
-    <div class="kpi"><div class="l">Open lines · SKUs</div><div class="v num">${t.open} <small>· ${t.skus}</small></div></div>
+    <div class="kpi"><div class="l">Open sizes</div><div class="v num">${t.open} <small>· ${t.skus}</small></div></div>
     <div class="kpi"><div class="l">Clients waiting</div><div class="v num">${t.clients}</div></div>
   </div>
   ${viewCharts()}
   <div class="card">
-    <h2>Client-wise pending <span class="hint">biggest first · tap to open</span></h2>
+    <h2>Client-wise pending</h2>
     <div class="toolbar">
       <input class="search" placeholder="Search client" value="${esc(S.dashQ)}" oninput="S.dashQ=this.value;filterDash()">
       <div class="seg" style="height:40px;min-width:210px"><button class="${S.overdueOnly ? '' : 'on'}" onclick="S.overdueOnly=false;render()">All</button><button class="${S.overdueOnly ? 'on' : ''}" onclick="S.overdueOnly=true;render()">Overdue only</button></div>
@@ -524,7 +632,7 @@ function viewDash() {
     ${done.length ? `<p class="muted">Fully delivered: ${done.map(s => esc(s.name)).join(', ')}</p>` : ''}
   </div>
   <div class="card sizes">
-    <h2>Pending by size <span class="hint">what still has to be produced</span></h2>
+    <h2>Pending by size</h2>
     ${d.sizes.map(z => `<div class="sz"><span class="chip">${esc(z.sku)}</span><div class="bar"><span style="width:${pct(z.pkg, maxSize)}%"></span></div><b class="num" style="text-align:right">${n(z.pkg)} kg</b></div>`).join('') || '<div class="empty">Nothing pending.</div>'}
   </div>`;
 }
@@ -537,7 +645,7 @@ function filterDash() {
 }
 
 /* ---------------- new order ---------------- */
-function blankLine(prev) { return { product: prev ? prev.product : 'Circle', shape: prev ? prev.shape : 'Round', thk: '', dia: '', len: '', wid: '', alloy: prev ? prev.alloy : '', kg: '', tol: prev ? prev.tol : '10', rate: '', remarks: '' }; }
+function blankLine(prev) { return { product: prev ? prev.product : 'Circle', shape: prev ? prev.shape : 'Round', thk: '', dia: '', len: '', wid: '', alloy: '', kg: '', tol: '10', rate: '', remarks: '' }; }
 function newOrder() { return { date: today(), source: '', ref: '', client: '', promised: '', lines: [blankLine()] }; }
 function skuOf(l) {
   const num = x => String(Math.round(Number(x) * 100) / 100);
@@ -546,22 +654,22 @@ function skuOf(l) {
   const round = l.shape === 'Round';
   if (round && !(Number(l.dia) > 0)) return '';
   if (!round && !(Number(l.len) > 0 && Number(l.wid) > 0)) return '';
-  return ({ Circle: 'CIR', Slug: 'SLG', Patti: 'PAT' }[l.product] || 'OTH') + '-' + t + 'x' + (round ? 'D' + num(l.dia) : num(l.len) + 'x' + num(l.wid)) + '-' + (l.alloy || '?');
+  return ({ Circle: 'CIR', Slug: 'SLG', Patti: 'PAT' }[l.product] || 'OTH') + '-' + t + 'x' + (round ? 'D' + num(l.dia) : num(l.len) + 'x' + num(l.wid));
 }
 function viewOrder() {
   if (!S.order) S.order = newOrder();
   const o = S.order, d = S.data;
   const clients = d.clients.filter(c => c.active !== 'No').map(c => c.name);
-  const refLabel = o.source === 'PO' ? 'PO number' : o.source === 'Email' ? 'Email from / subject' : o.source === 'Verbal' ? 'Who told whom (phone / visit)' : 'PO no. / reference';
+  const refLabel = o.source === 'PO' ? 'PO number' : o.source === 'Email' ? 'Email from / subject (optional)' : o.source === 'Verbal' ? 'Note (optional)' : 'PO no. / reference';
   return `${errBox()}
   <div class="card"><h2>Order details</h2><div class="grid">
     ${f('Client', `<select data-k="order.client">${opts(clients, o.client, 'Pick client...')}</select>`, 'span2', 1)}
     ${f('Order came by', `<div class="seg">${d.sources.map(s => `<button class="${o.source === s ? 'on' : ''}" onclick="S.order.source='${s}';render()">${s}</button>`).join('')}</div>`, 'span2', 1)}
-    ${f(refLabel, inp('order.ref', o.ref, 'placeholder="' + (o.source === 'Verbal' ? 'e.g. Phone call, taken by Ramesh' : '') + '"'), 'span2', 1)}
+    ${f(refLabel, inp('order.ref', o.ref, 'placeholder="' + (o.source === 'Verbal' ? 'e.g. Phone call, taken by Ramesh' : '') + '"'), 'span2', o.source === 'PO')}
     ${f('Order date', inp('order.date', o.date, `type="date" max="${today()}"`), '', 1)}
     ${f('Promised by', inp('order.promised', o.promised, 'type="date"'))}
   </div><p class="muted" style="margin:10px 0 0">New client? Add it in <a href="#" onclick="go('clients');return false">Clients</a> first.</p></div>
-  <div class="card"><h2>Sizes <span class="hint">one card per size</span></h2>
+  <div class="card"><h2>Sizes</h2>
     ${o.lines.map((l, i) => sizeCard(l, i)).join('')}
     <button class="btn" onclick="addLine()">${I.plus}Add another size</button>
   </div>
@@ -580,9 +688,7 @@ function sizeCard(l, i) {
       ${f('Thickness (mm)', inp(k + 'thk', l.thk, 'inputmode="decimal" placeholder="e.g. 2.0"'), '', 1)}
       ${round ? f('Diameter (mm)', inp(k + 'dia', l.dia, 'inputmode="decimal" placeholder="e.g. 300"'), '', 1)
         : f('Length (mm)', inp(k + 'len', l.len, 'inputmode="decimal"'), '', 1) + f('Width (mm)', inp(k + 'wid', l.wid, 'inputmode="decimal"'), '', 1)}
-      ${f('Alloy', `<select data-k="${k}alloy">${opts(S.data.alloys, l.alloy, 'Pick...')}</select>`, '', 1)}
       ${f('Quantity (kg)', inp(k + 'kg', l.kg, 'inputmode="decimal"'), '', 1)}
-      ${f('Tolerance ± %', inp(k + 'tol', l.tol, 'inputmode="decimal"'))}
       ${f('Rate (₹/kg)', inp(k + 'rate', l.rate, 'inputmode="decimal"'))}
       ${f('Remarks', inp(k + 'remarks', l.remarks), 'full')}
     </div></div>`;
@@ -626,7 +732,7 @@ function viewDeliv() {
     ${f('Vehicle no.', inp('deliv.vehicle', dv.vehicle, 'autocapitalize="characters" placeholder="MH 04 AB 1234"'))}
     ${f('Remarks', inp('deliv.remarks', dv.remarks), 'span2')}
   </div></div>
-  <div class="card"><h2>What went out <span class="hint">only sizes still pending are shown</span></h2>
+  <div class="card"><h2>What went out</h2>
     ${!dv.client ? '<div class="empty">Pick the client first.</div>' : lines.map(l => {
       const it = dv.items[l.lid] || (dv.items[l.lid] = { kg: '', pcs: '' });
       const k = 'deliv.items.' + l.lid.replace(/\./g, '_') + '.';
@@ -708,14 +814,14 @@ function viewAdmin() {
   if (t === 'users') return seg + `<div class="card"><h2>Logins</h2><div class="tw"><table>
       <tr><th>User</th><th>Role</th><th>Status</th><th>Set new PIN</th><th></th></tr>
       ${a.users.map((u, i) => `<tr><td><b>${esc(u.name)}</b><div class="muted">${esc(u.user)} · since ${esc(u.at)}</div></td>
-        <td><span class="badge ${u.role === 'admin' ? 'blue' : ''}">${esc(u.role)}</span></td>
+        <td><span class="badge ${u.role === 'admin' ? 'blue' : ''}">${roleName(u.role)}</span></td>
         <td><span class="badge ${u.active === 'Yes' ? 'ok' : 'bad'}">${u.active === 'Yes' ? 'active' : 'off'}</span></td>
         <td><div class="row"><input id="rp${i}" type="password" placeholder="6+ characters" style="height:34px;border:1px solid var(--line2);border-radius:8px;padding:0 10px;width:140px"><button class="btn sm" onclick="resetPin('${esc(u.user)}','rp${i}')">Set</button></div></td>
         <td>${u.user === S.user.user ? '<span class="muted">you</span>' : `<button class="btn sm ${u.active === 'Yes' ? 'danger' : ''}" onclick="setActive('${esc(u.user)}','${u.active === 'Yes' ? 'No' : 'Yes'}')">${u.active === 'Yes' ? 'Switch off' : 'Switch on'}</button>`}</td></tr>`).join('')}
     </table></div></div>
     <div class="card"><h2>Add a login</h2><div class="grid">
       ${f('Username', '<input id="nu_user" autocapitalize="none" placeholder="e.g. ramesh">')}${f('Name', '<input id="nu_name">')}
-      ${f('Role', `<select id="nu_role">${opts(['staff', 'admin'], 'staff')}</select>`)}${f('PIN (6+ characters)', '<input id="nu_pin" type="password">')}
+      ${f('Role', `<select id="nu_role"><option value="staff">Office staff</option><option value="admin">Admin</option></select>`)}${f('PIN (6+ characters)', '<input id="nu_pin" type="password">')}
     </div><div class="row" style="margin-top:14px"><span class="muted grow">Staff: add orders, deliveries, clients; see Pending. Admin: also edit clients, cancel, void, manage logins.</span>
       <button class="btn pri" onclick="addUser()">${I.plus}Add login</button></div></div>`;
   if (t === 'fix') return seg + `<div class="card"><h2>Cancel an order line</h2><div class="grid">
@@ -726,7 +832,7 @@ function viewAdmin() {
       ${f('Challan', `<select id="vx_ch"><option value="">Pick...</option>${a.challans.map(c => `<option value="${esc(c.challan)}">${esc(c.challan + ' · ' + c.date + ' · ' + c.client + ' · ' + n(c.kg) + ' kg')}</option>`).join('')}</select>`, 'full')}
       ${f('Why (required)', '<input id="vx_note">', 'full')}</div>
       <div class="row" style="margin-top:14px"><span class="muted grow">Voided challans stay in the sheet marked Voided. Re-enter the right one in Delivery.</span><button class="btn danger" onclick="voidChallan()">Void challan</button></div></div>`;
-  return seg + `<div class="card"><h2>Activity log <span class="hint">latest 150</span></h2><div class="tw"><table>
+  return seg + `<div class="card"><h2>Activity log</h2><div class="tw"><table>
     <tr><th>When</th><th>Who</th><th>What</th><th>Details</th></tr>
     ${a.log.map(r => `<tr><td class="num" style="white-space:nowrap">${esc(r.time)}</td><td><b>${esc(r.user)}</b></td><td><span class="badge ${/Void|Cancel|Disable|SHEET/.test(r.action + r.user) ? 'bad' : /Login/.test(r.action) ? '' : 'blue'}">${esc(r.action)}</span></td><td>${esc(r.details)}</td></tr>`).join('')}
   </table></div></div>`;
