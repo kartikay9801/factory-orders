@@ -426,7 +426,8 @@ function viewCharts() {
   // product split
   const pm = S.prodMetric || 'pkg';
   const pl = { pkg: 'pending', okg: 'ordered', dkg: 'delivered' }[pm];
-  const prodItems = c.product.map(p => ({ label: p.name === 'Slug' ? 'Slugs' : 'Circles', v: p[pm], c: p.name === 'Slug' ? COL.slug : COL.circle }));
+  const PN = { Circle: ['Circles', COL.circle], Slug: ['Slugs', COL.slug], Mix: ['Mixed', COL.slots[2]], Patti: ['Patti', COL.slots[3]] };
+  const prodItems = c.product.map(p => ({ label: (PN[p.name] || [p.name])[0], v: p[pm], c: (PN[p.name] || [0, COL.other])[1] }));
   const ptot = prodItems.reduce((a, i) => a + i.v, 0);
   // client share of pending (top 5 + others)
   const cl = S.data.summary.filter(s => s.pkg > 0);
