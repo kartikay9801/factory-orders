@@ -421,8 +421,8 @@ function viewCharts() {
   // deliveries this month, by day, split circles / slugs
   const dmax = niceMax(Math.max(...c.daily.map(d => d.kg)));
   const cols = c.daily.map(d => {
-    const tip = `${d.d} ${mon}: ${n(d.kg)} kg` + (d.kg ? ` - circles ${n(d.circle)}, slugs ${n(d.slug)} · ${d.challans} challan${d.challans === 1 ? '' : 's'}` : '');
-    const seg = [d.slug ? `<span style="flex:${d.slug};background:${COL.slug}"></span>` : '', d.circle ? `<span style="flex:${d.circle};background:${COL.circle}"></span>` : ''].join('');
+    const tip = `${d.d} ${mon}: ${n(d.kg)} kg` + (d.kg ? ` - circles ${n(d.circle)}, slugs ${n(d.slug)}${d.patti ? ', patti ' + n(d.patti) : ''} · ${d.challans} challan${d.challans === 1 ? '' : 's'}` : '');
+    const seg = [d.patti ? `<span style="flex:${d.patti};background:${COL.slots[2]}"></span>` : '', d.slug ? `<span style="flex:${d.slug};background:${COL.slug}"></span>` : '', d.circle ? `<span style="flex:${d.circle};background:${COL.circle}"></span>` : ''].join('');
     return `<div class="col ${d.d > c.today ? 'future' : ''}" data-tip="${esc(tip)}">${d.kg ? `<div class="stack" style="height:${d.kg / dmax * 100}%">${seg}</div>` : ''}</div>`;
   }).join('');
   const ticks = c.daily.map(d => `<span>${[1, 8, 15, 22, c.daily.length].indexOf(d.d) !== -1 ? d.d : ''}</span>`).join('');
@@ -431,7 +431,7 @@ function viewCharts() {
   // product split
   const pm = S.prodMetric || 'pkg';
   const pl = { pkg: 'pending', okg: 'ordered', dkg: 'delivered' }[pm];
-  const PN = { Circle: ['Circles', COL.circle], Slug: ['Slugs', COL.slug], Mix: ['Mixed', COL.slots[2]], Patti: ['Patti', COL.slots[3]] };
+  const PN = { Circle: ['Circles', COL.circle], Slug: ['Slugs', COL.slug], Patti: ['Patti', COL.slots[2]] };
   const prodItems = c.product.map(p => ({ label: (PN[p.name] || [p.name])[0], v: p[pm], c: (PN[p.name] || [0, COL.other])[1] }));
   const ptot = prodItems.reduce((a, i) => a + i.v, 0);
   // client share of pending (top 5 + others)
@@ -449,9 +449,9 @@ function viewCharts() {
       <div class="big num">${n(c.monthKg, 0)} <small>kg · ${c.monthChallans} challan${c.monthChallans === 1 ? '' : 's'}</small></div>
       <div class="cmp">${cmp}</div>
       <div class="plot">${grid(dmax)}<div class="cols">${cols}</div></div><div class="xl">${ticks}</div>
-      <div class="legend"><span><span class="sw" style="background:${COL.circle}"></span>Circles</span><span><span class="sw" style="background:${COL.slug}"></span>Slugs</span><span class="muted">kg delivered per day · tap a bar</span></div>
+      <div class="legend"><span><span class="sw" style="background:${COL.circle}"></span>Circles</span><span><span class="sw" style="background:${COL.slug}"></span>Slugs</span>${c.daily.some(d => d.patti) ? `<span><span class="sw" style="background:${COL.slots[2]}"></span>Patti</span>` : ''}<span class="muted">kg delivered per day · tap a bar</span></div>
     </div>
-    <div class="card"><h2>Slugs vs circles</h2>
+    <div class="card"><h2>By product</h2>
       <div class="seg" style="height:36px;margin-bottom:14px">${[['pkg', 'Pending'], ['okg', 'Ordered'], ['dkg', 'Delivered']].map(x => `<button class="${pm === x[0] ? 'on' : ''}" onclick="S.prodMetric='${x[0]}';render()">${x[1]}</button>`).join('')}</div>
       ${donut(prodItems, kshort(ptot), 'kg ' + pl)}
     </div>
@@ -543,10 +543,10 @@ function skuOf(l) {
   const num = x => String(Math.round(Number(x) * 100) / 100);
   if (!(Number(l.thk) > 0)) return '';
   const t = num(l.thk).indexOf('.') !== -1 ? num(l.thk) : num(l.thk) + '.0';
-  const round = l.product === 'Circle' || l.shape === 'Round';
+  const round = l.shape === 'Round';
   if (round && !(Number(l.dia) > 0)) return '';
   if (!round && !(Number(l.len) > 0 && Number(l.wid) > 0)) return '';
-  return (l.product === 'Circle' ? 'CIR' : 'SLG') + '-' + t + 'x' + (round ? 'D' + num(l.dia) : num(l.len) + 'x' + num(l.wid)) + '-' + (l.alloy || '?');
+  return ({ Circle: 'CIR', Slug: 'SLG', Patti: 'PAT' }[l.product] || 'OTH') + '-' + t + 'x' + (round ? 'D' + num(l.dia) : num(l.len) + 'x' + num(l.wid)) + '-' + (l.alloy || '?');
 }
 function viewOrder() {
   if (!S.order) S.order = newOrder();
@@ -571,12 +571,12 @@ function viewOrder() {
 }
 function sizeCard(l, i) {
   const k = 'order.lines.' + i + '.';
-  const round = l.product === 'Circle' || l.shape === 'Round';
+  const round = l.shape === 'Round';
   return `<div class="sizecard"><div class="h"><span class="n">${i + 1}</span><span class="chip" id="sku${i}">${esc(skuOf(l) || 'fill the size')}</span>
       <span class="grow"></span>${S.order.lines.length > 1 ? `<button class="btn sm danger" onclick="removeLine(${i})">${I.trash}<span class="hide-m">Remove</span></button>` : ''}</div>
     <div class="grid">
-      ${f('Product', `<div class="seg">${['Circle', 'Slug'].map(p => `<button class="${l.product === p ? 'on' : ''}" onclick="setLine(${i},'product','${p}')">${p}</button>`).join('')}</div>`, '', 1)}
-      ${f('Shape', `<div class="seg">${['Round', 'Rectangular'].map(p => `<button class="${(round ? 'Round' : 'Rectangular') === p ? 'on' : ''}" ${l.product === 'Circle' ? 'disabled' : ''} onclick="setLine(${i},'shape','${p}')">${p === 'Rectangular' ? 'Rect.' : p}</button>`).join('')}</div>`, '', 1)}
+      ${f('Product', `<div class="seg">${['Circle', 'Slug', 'Patti'].map(p => `<button class="${l.product === p ? 'on' : ''}" onclick="setLine(${i},'product','${p}')">${p}</button>`).join('')}</div>`, 'span2', 1)}
+      ${f('Shape', `<div class="seg">${['Round', 'Rectangular'].map(p => `<button class="${(round ? 'Round' : 'Rectangular') === p ? 'on' : ''}" onclick="setLine(${i},'shape','${p}')">${p === 'Rectangular' ? 'Rect.' : p}</button>`).join('')}</div>`, '', 1)}
       ${f('Thickness (mm)', inp(k + 'thk', l.thk, 'inputmode="decimal" placeholder="e.g. 2.0"'), '', 1)}
       ${round ? f('Diameter (mm)', inp(k + 'dia', l.dia, 'inputmode="decimal" placeholder="e.g. 300"'), '', 1)
         : f('Length (mm)', inp(k + 'len', l.len, 'inputmode="decimal"'), '', 1) + f('Width (mm)', inp(k + 'wid', l.wid, 'inputmode="decimal"'), '', 1)}
@@ -587,7 +587,7 @@ function sizeCard(l, i) {
       ${f('Remarks', inp(k + 'remarks', l.remarks), 'full')}
     </div></div>`;
 }
-function setLine(i, key, val) { const l = S.order.lines[i]; l[key] = val; if (l.product === 'Circle') l.shape = 'Round'; render(); }
+function setLine(i, key, val) { const l = S.order.lines[i]; l[key] = val; if (key === 'product') l.shape = val === 'Patti' ? 'Rectangular' : 'Round'; render(); }
 function addLine() { const ls = S.order.lines; ls.push(blankLine(ls[ls.length - 1])); render(); }
 function removeLine(i) { S.order.lines.splice(i, 1); render(); }
 function orderLive() {
@@ -601,7 +601,7 @@ function orderLive() {
 function saveOrder() {
   const o = S.order;
   const body = Object.assign({}, o, { lines: o.lines.map(l => {
-    const round = l.product === 'Circle' || l.shape === 'Round';
+    const round = l.shape === 'Round';
     return Object.assign({}, l, { shape: round ? 'Round' : 'Rectangular', dia: round ? l.dia : '', len: round ? '' : l.len, wid: round ? '' : l.wid });
   }) });
   run(call('saveOrder', S.token, body)).then(r => {
