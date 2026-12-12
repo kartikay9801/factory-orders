@@ -800,7 +800,7 @@ const CF = [['name', 'Client name', 1, 'span2'], ['contact', 'Contact person'], 
 function viewClients() {
   const cs = S.data.clients, admin = S.user.role === 'admin';
   return `<div class="toolbar"><input class="search grow" placeholder="Search name, city, phone" oninput="filterClients(this.value)">
-    <button class="btn pri" onclick="clientForm()">${I.plus}Add client</button></div>
+    <button class="btn pri" onclick="clientForm('')">${I.plus}Add client</button></div>
   <div class="ccards" id="ccards">${cs.map(c => `<div class="cc" data-s="${esc([c.name, c.contact, c.city, c.phone, c.code, c.gstin].join(' ').toLowerCase())}">
     <div class="top2"><div class="ini">${esc(initials(c.name))}</div><div class="grow"><div class="nm">${esc(c.name)}</div><div class="cd">${esc(c.code)}${c.city ? ' · ' + esc(c.city) : ''}${c.active === 'No' ? ' · <span class="badge">inactive</span>' : ''}</div></div>
       ${admin ? `<button class="btn sm" onclick="clientForm('${esc(c.code)}')">Edit</button>` : ''}</div>
@@ -815,6 +815,7 @@ function viewClients() {
 function filterClients(q) { q = q.trim().toLowerCase(); document.querySelectorAll('#ccards .cc').forEach(c => c.style.display = !q || c.dataset.s.indexOf(q) !== -1 ? '' : 'none'); }
 function clientForm(code, keepErr) {
   if (code !== undefined) { const c = code ? S.data.clients.find(x => x.code === code) : {}; S.cf = Object.assign({ active: 'Yes' }, c); S.cfErr = null; }
+  if (!S.cf) { S.cf = { active: 'Yes' }; S.cfErr = null; }
   const c = S.cf, edit = !!c.code;
   openModal(`<h2>${edit ? 'Edit ' + esc(c.name) : 'New client'}<button class="btn sm ghost" onclick="closeModal()">${I.x}</button></h2>
     ${S.cfErr ? `<div class="alert bad"><b>Not saved - please fix:</b><ul>${S.cfErr.split('\n').map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>` : ''}
