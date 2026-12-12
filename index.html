@@ -368,9 +368,11 @@ function loginView(setup, note) {
       ${f('Setup code', '<input id="sc" inputmode="numeric">')}${f('Your username', '<input id="su" autocapitalize="none">')}
       ${f('Your name', '<input id="sn">')}${f('PIN (6+ characters)', '<input id="sp" type="password">')}${f('PIN again', '<input id="sp2" type="password">')}
       <button class="btn pri" onclick="doSetup()">Create admin</button>`
-    : `${f('Username', '<input id="lu" autocomplete="username" autocapitalize="none">')}
-      ${f('PIN', `<input id="lp" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">`)}
-      <button class="btn pri" onclick="doLogin()">Log in</button>`}
+    : `<form method="post" action="#" autocomplete="on" onsubmit="doLogin();return false">
+      ${f('Username', '<input id="lu" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">')}
+      ${f('PIN', '<input id="lp" name="password" type="password" autocomplete="current-password">')}
+      <button class="btn pri" type="submit">Log in</button>
+      <p class="muted" style="margin:12px 0 0;font-size:13px">First time only. When your phone asks to save the password, tap <b>Save</b>. Next time Face ID / fingerprint fills it in, and this phone stays logged in for 30 days.</p></form>`}
   </div></div>`;
   const first = document.querySelector('.login input'); if (first) first.focus();
 }
