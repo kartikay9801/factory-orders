@@ -89,6 +89,9 @@
   .f input[type=date]::-webkit-date-and-time-value { text-align: left; margin: 0; }
   .f input:focus, .f select:focus, .search:focus { border-color: var(--brand2); box-shadow: 0 0 0 3px rgba(29,78,216,.15); }
   .f select { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%2364748b' stroke-width='2' fill='none'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; padding-right: 32px; }
+  .pw { margin-top: 10px; font-size: 14px; color: var(--ink2); }
+  .pw:empty { display: none; }
+  .pw b { color: var(--brand2); }
   .seg { display: flex; background: #eef2f7; border-radius: 10px; padding: 3px; height: 44px; }
   .seg button { flex: 1; border: 0; background: none; border-radius: 8px; cursor: pointer; color: var(--ink2); font-weight: 500; white-space: nowrap; padding: 0 10px; }
   .seg button.on { background: #fff; color: var(--brand2); font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
@@ -361,6 +364,8 @@ document.addEventListener('change', onField);
 function onField(e) {
   const k = e.target.dataset && e.target.dataset.k; if (!k) return;
   setPath(k, e.target.value);
+  const gm = k.match(/^order\.lines\.(\d+)\.gauge$/);
+  if (gm) { const l = S.order.lines[+gm[1]]; l.thk = SWG[e.target.value] ? String(SWG[e.target.value]) : ''; }
   if (k.indexOf('order.') === 0) orderLive();
   if (k.indexOf('deliv.') === 0) { if (k === 'deliv.client' && e.type === 'change') { S.deliv.items = {}; render(); } else delivLive(); }
 }
@@ -457,6 +462,7 @@ function closeModal() { document.getElementById('modal').innerHTML = ''; }
 const COL = { circle: '#257de0', slug: '#f47230', ordered: '#c3cbe0', delivered: '#00b894', other: '#c4c9d4',
   slots: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac'] };
 function niceMax(v) { if (v <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))), m = v / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p; }
+function kg(v) { return Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 function kshort(v) { return v >= 100000 ? (v / 100000).toFixed(v >= 1000000 ? 0 : 1) + 'L' : v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1).replace(/\.0$/, '') + 'k' : String(Math.round(v)); }
 function grid(max) { return [1, .5].map(f => `<div class="gl" style="bottom:${f * 100}%"><span>${kshort(max * f)}</span></div>`).join(''); }
 function donut(items, centerBig, centerSmall) {
@@ -467,17 +473,17 @@ function donut(items, centerBig, centerSmall) {
   let a0 = -Math.PI / 2;
   const pt = (rad, a) => (C + rad * Math.cos(a)).toFixed(2) + ' ' + (C + rad * Math.sin(a)).toFixed(2);
   const arcs = items.map(i => {
-    const tip = `${esc(i.label)}: ${n(i.v)} kg (${Math.round(i.v / tot * 100)}%)`;
+    const tip = `${esc(i.label)}: ${kg(i.v)} kg (${Math.round(i.v / tot * 100)}%)`;
     if (items.length === 1) return `<circle cx="${C}" cy="${C}" r="${(R + r) / 2}" fill="none" stroke="${i.c}" stroke-width="${R - r}" data-tip="${tip}"/>`;
     const a1 = a0 + i.v / tot * Math.PI * 2, big = a1 - a0 > Math.PI ? 1 : 0;
     const d = `M${pt(R, a0)} A${R} ${R} 0 ${big} 1 ${pt(R, a1)} L${pt(r, a1)} A${r} ${r} 0 ${big} 0 ${pt(r, a0)} Z`;
     a0 = a1;
     return `<path d="${d}" fill="${i.c}" stroke="#fff" stroke-width="2" stroke-linejoin="round" data-tip="${tip}"/>`;
   }).join('');
-  return `<div class="donut"><svg width="140" height="140" viewBox="0 0 140 140" role="img" aria-label="${esc(items.map(i => i.label + ' ' + n(i.v) + ' kg').join(', '))}">${arcs}
+  return `<div class="donut"><svg width="140" height="140" viewBox="0 0 140 140" role="img" aria-label="${esc(items.map(i => i.label + ' ' + kg(i.v) + ' kg').join(', '))}">${arcs}
     <text x="70" y="68" text-anchor="middle" font-size="17" font-weight="750" fill="#0f172a">${esc(centerBig)}</text>
     <text x="70" y="86" text-anchor="middle" font-size="11" fill="#64748b">${esc(centerSmall)}</text></svg>
-    <div class="dleg">${items.map(i => `<div><span class="sw" style="background:${i.c}"></span><span class="nm">${esc(i.label)}</span><b>${n(i.v)} kg</b><i>${Math.round(i.v / tot * 100)}%</i></div>`).join('')}</div></div>`;
+    <div class="dleg">${items.map(i => `<div><span class="sw" style="background:${i.c}"></span><span class="nm">${esc(i.label)}</span><b>${kg(i.v)} kg</b><i>${Math.round(i.v / tot * 100)}%</i></div>`).join('')}</div></div>`;
 }
 function viewCharts() {
   const c = S.data.charts; if (!c) return '';
@@ -485,13 +491,13 @@ function viewCharts() {
   // deliveries this month, by day, split circles / slugs
   const dmax = niceMax(Math.max(...c.daily.map(d => d.kg)));
   const cols = c.daily.map(d => {
-    const tip = `${d.d} ${mon}: ${n(d.kg)} kg` + (d.kg ? ` - circles ${n(d.circle)}, slugs ${n(d.slug)}${d.patti ? ', patti ' + n(d.patti) : ''} · ${d.challans} challan${d.challans === 1 ? '' : 's'}` : '');
+    const tip = `${d.d} ${mon}: ${kg(d.kg)} kg` + (d.kg ? ` - circles ${kg(d.circle)}, slugs ${kg(d.slug)}${d.patti ? ', patti ' + kg(d.patti) : ''} · ${d.challans} challan${d.challans === 1 ? '' : 's'}` : '');
     const seg = [d.patti ? `<span style="flex:${d.patti};background:${COL.slots[2]}"></span>` : '', d.slug ? `<span style="flex:${d.slug};background:${COL.slug}"></span>` : '', d.circle ? `<span style="flex:${d.circle};background:${COL.circle}"></span>` : ''].join('');
     return `<div class="col ${d.d > c.today ? 'future' : ''}" data-tip="${esc(tip)}">${d.kg ? `<div class="stack" style="height:${d.kg / dmax * 100}%">${seg}</div>` : ''}</div>`;
   }).join('');
   const ticks = c.daily.map(d => `<span>${[1, 8, 15, 22, c.daily.length].indexOf(d.d) !== -1 ? d.d : ''}</span>`).join('');
   const diff = c.monthKg - c.prevToDate;
-  const cmp = c.prevToDate ? `${diff >= 0 ? '▲' : '▼'} ${n(Math.abs(diff), 0)} kg vs same days last month (${n(c.prevToDate, 0)} kg)` : `Last month total: ${n(c.prevKg, 0)} kg`;
+  const cmp = c.prevToDate ? `${diff >= 0 ? '▲' : '▼'} ${kg(Math.abs(diff))} kg vs same days last month (${kg(c.prevToDate)} kg)` : `Last month total: ${kg(c.prevKg)} kg`;
   // product split
   const pm = S.prodMetric || 'pkg';
   const pl = { pkg: 'pending', okg: 'ordered', dkg: 'delivered' }[pm];
@@ -505,12 +511,12 @@ function viewCharts() {
   if (rest > 0) top.push({ label: 'Others (' + (cl.length - 5) + ')', v: rest, c: COL.other });
   // last 6 months ordered vs delivered
   const mmax = niceMax(Math.max(...c.months.map(m => Math.max(m.okg, m.dkg))));
-  const mcols = c.months.map(m => `<div class="col" data-tip="${esc(m.label + ': ordered ' + n(m.okg, 0) + ' kg, delivered ' + n(m.dkg, 0) + ' kg')}">
+  const mcols = c.months.map(m => `<div class="col" data-tip="${esc(m.label + ': ordered ' + kg(m.okg) + ' kg, delivered ' + kg(m.dkg) + ' kg')}">
       <div class="stack" style="height:${m.okg / mmax * 100}%;max-width:22px"><span style="flex:1;background:${COL.ordered}"></span></div>
       <div class="stack" style="height:${m.dkg / mmax * 100}%;max-width:22px"><span style="flex:1;background:${COL.delivered}"></span></div></div>`).join('');
   return `<div class="charts">
     <div class="card"><h2>Deliveries - ${esc(c.monthLabel)}</h2>
-      <div class="big num">${n(c.monthKg, 0)} <small>kg · ${c.monthChallans} challan${c.monthChallans === 1 ? '' : 's'}</small></div>
+      <div class="big num">${kg(c.monthKg)} <small>kg · ${c.monthChallans} challan${c.monthChallans === 1 ? '' : 's'}</small></div>
       <div class="cmp">${cmp}</div>
       <div class="plot">${grid(dmax)}<div class="cols">${cols}</div></div><div class="xl">${ticks}</div>
       <div class="legend"><span><span class="sw" style="background:${COL.circle}"></span>Circles</span><span><span class="sw" style="background:${COL.slug}"></span>Slugs</span>${c.daily.some(d => d.patti) ? `<span><span class="sw" style="background:${COL.slots[2]}"></span>Patti</span>` : ''}</div>
@@ -623,17 +629,17 @@ function viewDash() {
     return `<div class="client ${open ? 'open' : ''}" data-name="${esc(s.name.toLowerCase())}" data-overdue="${s.overdue > 0 ? 1 : 0}">
       <div class="head" onclick="toggleClient(this)" data-client="${esc(s.name)}">
         <div class="name">${I.chev}${esc(s.name)}</div>
-        <div class="pk num">${n(s.pkg)} kg<small>${rs(s.pval)}</small></div>
+        <div class="pk num">${kg(s.pkg)} kg<small>${rs(s.pval)}</small></div>
         <div class="barwrap"><div class="bar ${s.pkg === 0 ? 'done' : ''}"><span style="width:${pct(s.dkg, s.okg)}%"></span></div><span class="num">${pct(s.dkg, s.okg)}% delivered</span></div>
         <div class="meta"><span>${s.open} open line${s.open === 1 ? '' : 's'} · ${s.skus} SKU${s.skus === 1 ? '' : 's'}</span>
-          ${s.overdue > 0 ? `<span class="badge bad">${n(s.overdue)} kg overdue</span>` : ''}
+          ${s.overdue > 0 ? `<span class="badge bad">${kg(s.overdue)} kg overdue</span>` : ''}
           <span>Oldest order ${esc(s.oldest || '-')}</span><span>Last delivery ${esc(s.lastDel || '-')}</span></div>
       </div>
       ${open ? `<div class="lines">${lines.map(l => `<div class="ln">
           <div class="t"><span class="chip">${esc(l.sku)}</span><b>${esc(l.lid)}</b><span class="muted">${esc(l.ref)}</span></div>
-          <div class="p num">${n(l.pend)} kg</div>
+          <div class="p num">${kg(l.pend)} kg</div>
           <div class="d"><div class="bar"><span style="width:${pct(l.dl, l.kg)}%"></span></div>
-            <span class="num">${n(l.dl)} of ${n(l.kg)} kg sent</span><span>Ordered ${esc(l.date)}</span>
+            <span class="num">${kg(l.dl)} of ${kg(l.kg)} kg sent</span><span>Ordered ${esc(l.date)}</span>
             ${l.promised ? `<span>Due ${esc(l.promised)}</span>` : ''}
             ${l.late !== '' ? `<span class="badge bad">${l.late} day${l.late === 1 ? '' : 's'} late</span>` : ''}</div>
         </div>`).join('')}</div>` : ''}
@@ -641,9 +647,9 @@ function viewDash() {
   };
   return `
   <div class="kpis">
-    <div class="kpi hero"><div class="l">Pending to deliver</div><div class="v num">${n(t.pkg)} <small>kg</small></div></div>
+    <div class="kpi hero"><div class="l">Pending to deliver</div><div class="v num">${kg(t.pkg)} <small>kg</small></div></div>
     <div class="kpi"><div class="l">Pending value</div><div class="v num">${rs(t.pval)}</div></div>
-    <div class="kpi ${t.overdue ? 'red' : ''}"><div class="l">Overdue</div><div class="v num">${n(t.overdue)} <small>kg</small></div></div>
+    <div class="kpi ${t.overdue ? 'red' : ''}"><div class="l">Overdue</div><div class="v num">${kg(t.overdue)} <small>kg</small></div></div>
     <div class="kpi"><div class="l">Open sizes</div><div class="v num">${t.open} <small>· ${t.skus}</small></div></div>
     <div class="kpi"><div class="l">Clients waiting</div><div class="v num">${t.clients}</div></div>
   </div>
@@ -659,7 +665,7 @@ function viewDash() {
   </div>
   <div class="card sizes">
     <h2>Pending by size</h2>
-    ${d.sizes.map(z => `<div class="sz"><span class="chip">${esc(z.sku)}</span><div class="bar"><span style="width:${pct(z.pkg, maxSize)}%"></span></div><b class="num" style="text-align:right">${n(z.pkg)} kg</b></div>`).join('') || '<div class="empty">Nothing pending.</div>'}
+    ${d.sizes.map(z => `<div class="sz"><span class="chip">${esc(z.sku)}</span><div class="bar"><span style="width:${pct(z.pkg, maxSize)}%"></span></div><b class="num" style="text-align:right">${kg(z.pkg)} kg</b></div>`).join('') || '<div class="empty">Nothing pending.</div>'}
   </div>`;
 }
 function toggleClient(el) { const nm = el.dataset.client; S.open[nm] = !S.open[nm]; render(); filterDash(); }
@@ -671,7 +677,10 @@ function filterDash() {
 }
 
 /* ---------------- new order ---------------- */
-function blankLine(prev) { return { product: prev ? prev.product : 'Circle', shape: prev ? prev.shape : 'Round', thk: '', dia: '', len: '', wid: '', alloy: '', kg: '', tol: '10', rate: '', remarks: '' }; }
+/* SWG (Standard Wire Gauge) to mm, rounded to 2 decimals - the gauge Indian circle buyers use */
+const SWG = { 4: 5.89, 5: 5.39, 6: 4.88, 7: 4.47, 8: 4.06, 9: 3.66, 10: 3.25, 11: 2.95, 12: 2.64, 13: 2.34, 14: 2.03, 15: 1.83, 16: 1.63, 17: 1.42, 18: 1.22, 19: 1.02, 20: 0.91, 21: 0.81, 22: 0.71, 23: 0.61, 24: 0.56, 25: 0.51, 26: 0.46, 27: 0.42, 28: 0.38, 29: 0.35, 30: 0.32 };
+function thkUnit() { return localStorage.getItem('fo_thk_unit') || 'mm'; }
+function blankLine(prev) { return { product: prev ? prev.product : 'Circle', shape: prev ? prev.shape : 'Round', unit: prev ? prev.unit : thkUnit(), gauge: '', thk: '', dia: '', len: '', wid: '', alloy: '', kg: '', tol: '10', rate: '', remarks: '' }; }
 function newOrder() { return { date: today(), source: '', ref: '', client: '', promised: '', lines: [blankLine()] }; }
 function skuOf(l) {
   const num = x => String(Math.round(Number(x) * 100) / 100);
@@ -681,6 +690,18 @@ function skuOf(l) {
   if (round && !(Number(l.dia) > 0)) return '';
   if (!round && !(Number(l.len) > 0 && Number(l.wid) > 0)) return '';
   return ({ Circle: 'CIR', Slug: 'SLG', Patti: 'PAT' }[l.product] || 'OTH') + '-' + t + 'x' + (round ? 'D' + num(l.dia) : num(l.len) + 'x' + num(l.wid));
+}
+/* weight of one piece in grams: volume (mm3) x 2.71 g/cm3 / 1000 */
+const DENSITY = 2.71;
+function pieceG(l) {
+  const t = Number(l.thk); if (!(t > 0)) return 0;
+  const area = l.shape === 'Round' ? Math.PI / 4 * Math.pow(Number(l.dia) || 0, 2) : (Number(l.len) || 0) * (Number(l.wid) || 0);
+  return area * t * DENSITY / 1000;
+}
+function pieceTxt(l) {
+  const g = pieceG(l); if (!g) return '';
+  const pcs = Number(l.kg) > 0 ? Math.round(Number(l.kg) * 1000 / g) : 0;
+  return `<b>1 piece = ${g.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} g</b>` + (pcs ? ` · ${n(l.kg)} kg ≈ ${pcs.toLocaleString('en-IN')} pieces` : '');
 }
 function viewOrder() {
   if (!S.order) S.order = newOrder();
@@ -711,20 +732,32 @@ function sizeCard(l, i) {
     <div class="grid">
       ${f('Product', `<div class="seg">${['Circle', 'Slug', 'Patti'].map(p => `<button class="${l.product === p ? 'on' : ''}" onclick="setLine(${i},'product','${p}')">${p}</button>`).join('')}</div>`, 'span2', 1)}
       ${f('Shape', `<div class="seg">${['Round', 'Rectangular'].map(p => `<button class="${(round ? 'Round' : 'Rectangular') === p ? 'on' : ''}" onclick="setLine(${i},'shape','${p}')">${p === 'Rectangular' ? 'Rect.' : p}</button>`).join('')}</div>`, '', 1)}
-      ${f('Thickness (mm)', inp(k + 'thk', l.thk, 'inputmode="decimal" placeholder="e.g. 2.0"'), '', 1)}
+      ${f('Thickness in', `<div class="seg">${[['mm', 'mm'], ['gauge', 'Gauge']].map(u => `<button class="${(l.unit || 'mm') === u[0] ? 'on' : ''}" onclick="setUnit(${i},'${u[0]}')">${u[1]}</button>`).join('')}</div>`, '', 1)}
+      ${l.unit === 'gauge'
+        ? f('Gauge (SWG)', `<select data-k="${k}gauge">${'<option value="">Pick gauge...</option>' + Object.keys(SWG).map(g => `<option value="${g}" ${String(l.gauge) === g ? 'selected' : ''}>${g} = ${SWG[g].toFixed(2)} mm</option>`).join('')}</select>`, '', 1)
+        : f('Thickness (mm)', inp(k + 'thk', l.thk, 'inputmode="decimal" placeholder="e.g. 2.0"'), '', 1)}
       ${round ? f('Diameter (mm)', inp(k + 'dia', l.dia, 'inputmode="decimal" placeholder="e.g. 300"'), '', 1)
         : f('Length (mm)', inp(k + 'len', l.len, 'inputmode="decimal"'), '', 1) + f('Width (mm)', inp(k + 'wid', l.wid, 'inputmode="decimal"'), '', 1)}
       ${f('Quantity (kg)', inp(k + 'kg', l.kg, 'inputmode="decimal"'), '', 1)}
       ${f('Rate (₹/kg)', inp(k + 'rate', l.rate, 'inputmode="decimal"'))}
       ${f('Remarks', inp(k + 'remarks', l.remarks), 'full')}
-    </div></div>`;
+    </div><div class="pw" id="pw${i}">${pieceTxt(l)}</div></div>`;
 }
 function setLine(i, key, val) { const l = S.order.lines[i]; l[key] = val; if (key === 'product') l.shape = val === 'Patti' ? 'Rectangular' : 'Round'; render(); }
+function setUnit(i, u) {
+  const l = S.order.lines[i]; if ((l.unit || 'mm') === u) return;
+  l.unit = u; localStorage.setItem('fo_thk_unit', u);
+  if (u === 'gauge') { const g = Object.keys(SWG).find(g => SWG[g] === Number(l.thk)); l.gauge = g || ''; if (!g) l.thk = ''; }
+  render();
+}
 function addLine() { const ls = S.order.lines; ls.push(blankLine(ls[ls.length - 1])); render(); }
 function removeLine(i) { S.order.lines.splice(i, 1); render(); }
 function orderLive() {
   const o = S.order; if (!o) return;
-  o.lines.forEach((l, i) => { const el = document.getElementById('sku' + i); if (el) el.textContent = skuOf(l) || 'fill the size'; });
+  o.lines.forEach((l, i) => {
+    const el = document.getElementById('sku' + i); if (el) el.textContent = skuOf(l) || 'fill the size';
+    const pw = document.getElementById('pw' + i); if (pw) pw.innerHTML = pieceTxt(l);
+  });
   const kg = o.lines.reduce((a, l) => a + (Number(l.kg) || 0), 0);
   const val = o.lines.reduce((a, l) => a + (Number(l.kg) || 0) * (Number(l.rate) || 0), 0);
   const el = document.getElementById('ordtot');
@@ -734,7 +767,9 @@ function saveOrder() {
   const o = S.order;
   const body = Object.assign({}, o, { lines: o.lines.map(l => {
     const round = l.shape === 'Round';
-    return Object.assign({}, l, { shape: round ? 'Round' : 'Rectangular', dia: round ? l.dia : '', len: round ? '' : l.len, wid: round ? '' : l.wid });
+    const gNote = l.unit === 'gauge' && l.gauge ? l.gauge + ' gauge (SWG)' : '';
+    const remarks = gNote && String(l.remarks || '').indexOf(gNote) === -1 ? gNote + (l.remarks ? ' · ' + l.remarks : '') : l.remarks;
+    return Object.assign({}, l, { remarks, shape: round ? 'Round' : 'Rectangular', dia: round ? l.dia : '', len: round ? '' : l.len, wid: round ? '' : l.wid });
   }) });
   run(call('saveOrder', S.token, body), 'Saving order…').then(r => {
     S.err = null; S.order = newOrder();
