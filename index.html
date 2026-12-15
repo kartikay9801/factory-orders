@@ -397,7 +397,7 @@ function boot() {
   (cached ? p : run(p)).catch(e => { if (!S.token) return; if (!cached) showLogin(e.message); else toast(e.message); });
 }
 function applyData(d) {
-  S.data = d; S.user = d.user;
+  S.data = d; S.user = d.user; S.seq = (S.seq || 0) + 1; S.loadedAt = Date.now();
   try { localStorage.setItem('fo_cache', JSON.stringify(d)); } catch (e) {}
   const a = document.activeElement, typing = a && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && !document.getElementById('modal').innerHTML;
   if (typing) S.needRender = true; else render();
@@ -442,7 +442,21 @@ function barTabs() { return ['order', 'deliv', 'dash', canSee('activity') ? 'act
 const TITLES = { dash: 'Dashboard', order: 'New order', deliv: 'Record delivery', activity: 'Activity', report: 'Reports', clients: 'Clients', admin: 'Admin' };
 function roleName(r) { return r === 'admin' ? 'Admin' : 'Office staff'; }
 function load() { return run(call('getData', S.token)).then(applyData); }
-function go(t) { S.needRender = false; S.tab = t; S.err = null; window.scrollTo(0, 0); if (t === 'admin') loadAdmin(); else render(); }
+function go(t) { S.needRender = false; S.tab = t; S.err = null; window.scrollTo(0, 0); if (t === 'admin') loadAdmin(); else render(); quietLoad(20); }
+/* pick up what others entered, without a spinner: on Home and Activity every minute, when one is opened, and when the app comes back to the front */
+const LIVE_TABS = ['dash', 'activity'];
+function quietLoad(minAge) {
+  if (!S.token || !S.user || !S.data || document.hidden || S.quiet || busyN || LIVE_TABS.indexOf(S.tab) === -1) return;
+  if (Date.now() - (S.loadedAt || 0) < minAge * 1000) return;
+  const seq = S.seq; S.quiet = true;
+  call('getData', S.token).then(d => {
+    if (seq !== S.seq || busyN || !S.user) return; /* something newer was loaded or is being saved */
+    if (LIVE_TABS.indexOf(S.tab) !== -1) { const a = document.activeElement, id = a && a.classList && a.classList.contains('search'); applyData(d); if (!id) filterDash(); }
+    else { S.data = d; S.loadedAt = Date.now(); } /* never redraw a form somebody is filling in */
+  }).catch(() => {}).finally(() => { S.quiet = false; });
+}
+setInterval(() => quietLoad(55), 15000);
+document.addEventListener('visibilitychange', () => quietLoad(20));
 function render() {
   if (!S.user || !S.data) return;
   if (!canSee(S.tab)) S.tab = 'dash';
@@ -599,7 +613,8 @@ function viewActivity() {
   const per = S.actPer || 'today', who = S.actWho || '';
   const t = new Date(a.today + 'T00:00:00');
   const start = per === 'today' ? a.today : per === 'week' ? ymd(new Date(t.getTime() - ((t.getDay() + 6) % 7) * 864e5)) : a.today.slice(0, 8) + '01';
-  const ok = x => x.date >= start && x.date <= a.today && (!who || x.by === who);
+  const on = x => x.on || x.date; /* the day it was typed in, not the order's own date */
+  const ok = x => on(x) >= start && on(x) <= a.today && (!who || x.by === who);
   const group = (rows, key) => {
     const g = {};
     rows.filter(ok).forEach(r => {
@@ -609,7 +624,7 @@ function viewActivity() {
       const dead = r.cancelled || r.voided;
       if (!dead) { g[k].kg += r.kg; g[k].live++; }
     });
-    return Object.values(g).sort((p, q) => q.date.localeCompare(p.date) || String(q.at).localeCompare(String(p.at)));
+    return Object.values(g).sort((p, q) => String(q.ts || q.date).localeCompare(String(p.ts || p.date)) || String(q.no || q.challan).localeCompare(String(p.no || p.challan), undefined, { numeric: true }));
   };
   const ords = group(a.orders, 'no'), dels = group(a.dels, 'challan');
   const okg = ords.reduce((s, o) => s + o.kg, 0), dkg = dels.reduce((s, o) => s + o.kg, 0);
@@ -617,21 +632,21 @@ function viewActivity() {
   const people = Object.keys(a.people || {}).map(u => [u, a.people[u]]).sort((p, q) => p[1].localeCompare(q[1]));
   const item = (o, isDel) => `<div class="act ${o.live ? '' : 'dead'}">
       <div class="ah"><b>${esc(o.client)}</b><span class="num">${n(o.kg)} kg</span></div>
-      <div class="as">${isDel ? 'Challan ' + esc(o.challan) + (o.vehicle ? ' · ' + esc(o.vehicle) : '') : esc(o.no) + ' · ' + esc(o.source) + (o.ref ? ' ' + esc(o.ref) : '')} · ${dmy(o.date)}${o.live ? '' : ' · <span class="badge bad">' + (isDel ? 'voided' : 'cancelled') + '</span>'}</div>
+      <div class="as">${isDel ? 'Challan ' + esc(o.challan) + (o.vehicle ? ' · ' + esc(o.vehicle) : '') : esc(o.no) + ' · ' + esc(o.source) + (o.ref ? ' ' + esc(o.ref) : '')} · ${isDel ? 'sent' : 'dated'} ${dmy(o.date)}${o.live ? '' : ' · <span class="badge bad">' + (isDel ? 'voided' : 'cancelled') + '</span>'}</div>
       <div class="al">${o.lines.map(l => `<span class="chip">${esc(l.sku)}</span> ${n(l.kg)} kg`).join('<br>')}</div>
-      <div class="ab">${I.user}${esc(o.byName || o.by)} · ${esc(o.at)}</div></div>`;
+      <div class="ab">${I.user}${esc(o.byName || o.by)} · entered ${esc(o.at)}</div></div>`;
   return `<button class="btn rptlink" onclick="go('report')">${I.report}Reports (PDF)<span class="grow"></span>${I.chev}</button>
     <div class="toolbar">
       <div class="seg" style="height:40px;min-width:260px">${[['today', 'Today'], ['week', 'This week'], ['month', 'This month']].map(x => `<button class="${per === x[0] ? 'on' : ''}" onclick="S.actPer='${x[0]}';render()">${x[1]}</button>`).join('')}</div>
       ${S.user.role === 'admin' ? `<div class="f" style="min-width:180px"><select onchange="S.actWho=this.value;render()"><option value="">Everyone</option>${people.map(p => `<option value="${esc(p[0])}" ${who === p[0] ? 'selected' : ''}>${esc(p[1])}</option>`).join('')}</select></div>` : ''}
     </div>
     <div class="kpis two">
-      <div class="kpi"><div class="l">Orders ${label}</div><div class="v num">${n(okg)} <small>kg · ${ords.length} order${ords.length === 1 ? '' : 's'}</small></div></div>
-      <div class="kpi"><div class="l">Delivered ${label}</div><div class="v num">${n(dkg)} <small>kg · ${dels.length} challan${dels.length === 1 ? '' : 's'}</small></div></div>
+      <div class="kpi"><div class="l">Orders entered ${label}</div><div class="v num">${n(okg)} <small>kg · ${ords.length} order${ords.length === 1 ? '' : 's'}</small></div></div>
+      <div class="kpi"><div class="l">Deliveries entered ${label}</div><div class="v num">${n(dkg)} <small>kg · ${dels.length} challan${dels.length === 1 ? '' : 's'}</small></div></div>
     </div>
     <div class="acts">
-      <div class="card"><h2>Orders</h2>${ords.map(o => item(o, false)).join('') || `<div class="empty">No orders ${label}.</div>`}</div>
-      <div class="card"><h2>Deliveries</h2>${dels.map(o => item(o, true)).join('') || `<div class="empty">No deliveries ${label}.</div>`}</div>
+      <div class="card"><h2>Orders</h2>${ords.map(o => item(o, false)).join('') || `<div class="empty">No orders entered ${label}.</div>`}</div>
+      <div class="card"><h2>Deliveries</h2>${dels.map(o => item(o, true)).join('') || `<div class="empty">No deliveries entered ${label}.</div>`}</div>
     </div>`;
 }
 
