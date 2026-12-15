@@ -736,7 +736,7 @@ function viewDash() {
           <span>Oldest order ${esc(s.oldest || '-')}</span><span>Last delivery ${esc(s.lastDel || '-')}</span></div>
       </div>
       ${open ? `<div class="lines">${lines.map(l => `<div class="ln">
-          <div class="t"><span class="chip">${esc(l.sku)}</span><b>${esc(l.lid)}</b><span class="muted">${esc(l.ref)}</span></div>
+          <div class="t"><span class="chip">${esc(l.sku)}</span><b>${esc(cameBy(l))}</b><span class="muted">${esc(l.lid)}</span></div>
           <div class="p num">${kg(l.pend)} kg</div>
           <div class="d"><div class="bar"><span style="width:${pct(l.dl, l.kg)}%"></span></div>
             <span class="num">${kg(l.dl)} of ${kg(l.kg)} kg sent</span><span>Ordered ${esc(l.date)}</span>
@@ -784,6 +784,12 @@ function filterDash() {
 const SWG = { 4: 5.893, 5: 5.385, 6: 4.877, 7: 4.470, 8: 4.064, 9: 3.658, 10: 3.251, 11: 2.946, 12: 2.642, 13: 2.337, 14: 2.032, 15: 1.829, 16: 1.626, 17: 1.422, 18: 1.219, 19: 1.016, 20: 0.914, 21: 0.813, 22: 0.711, 23: 0.610, 24: 0.559, 25: 0.508, 26: 0.457, 27: 0.417, 28: 0.376, 29: 0.345, 30: 0.315 };
 function thkUnit() { return localStorage.getItem('fo_thk_unit') || 'mm'; }
 function blankLine(prev) { return { product: prev ? prev.product : 'Circle', shape: prev ? prev.shape : 'Round', unit: prev ? prev.unit : thkUnit(), gauge: '', thk: '', diaUnit: prev ? prev.diaUnit : 'in', dia: '', len: '', wid: '', alloy: '', kg: '', tol: '10', rate: '', remarks: '' }; }
+/* how the client's order reached us: the PO number, or EMAIL / VERBAL with any note */
+function cameBy(l) {
+  const ref = String(l.ref || '').trim(), src = String(l.src || '').trim().toUpperCase();
+  if (!src || src === 'PO') return ref || src || l.lid;
+  return !ref ? src : ref.toUpperCase().indexOf(src) === 0 ? ref : src + ' · ' + ref;
+}
 function newOrder() { return { type: '', rc: '', date: today(), source: '', ref: '', client: '', promised: '', lines: [blankLine()] }; }
 /* dia is typed in inches (default) or mm; everything is saved and calculated in mm */
 const MAX_IN = 80, MAX_LEN_IN = 196;
