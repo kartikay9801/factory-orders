@@ -740,8 +740,8 @@ function filterDash() {
 }
 
 /* ---------------- new order ---------------- */
-/* SWG (Standard Wire Gauge) to mm, rounded to 2 decimals - the gauge Indian circle buyers use */
-const SWG = { 4: 5.89, 5: 5.39, 6: 4.88, 7: 4.47, 8: 4.06, 9: 3.66, 10: 3.25, 11: 2.95, 12: 2.64, 13: 2.34, 14: 2.03, 15: 1.83, 16: 1.63, 17: 1.42, 18: 1.22, 19: 1.02, 20: 0.91, 21: 0.81, 22: 0.71, 23: 0.61, 24: 0.56, 25: 0.51, 26: 0.46, 27: 0.42, 28: 0.38, 29: 0.35, 30: 0.32 };
+/* SWG (Standard Wire Gauge) to mm, to 3 decimals (official inch size x 25.4) - the gauge Indian circle buyers use */
+const SWG = { 4: 5.893, 5: 5.385, 6: 4.877, 7: 4.470, 8: 4.064, 9: 3.658, 10: 3.251, 11: 2.946, 12: 2.642, 13: 2.337, 14: 2.032, 15: 1.829, 16: 1.626, 17: 1.422, 18: 1.219, 19: 1.016, 20: 0.914, 21: 0.813, 22: 0.711, 23: 0.610, 24: 0.559, 25: 0.508, 26: 0.457, 27: 0.417, 28: 0.376, 29: 0.345, 30: 0.315 };
 function thkUnit() { return localStorage.getItem('fo_thk_unit') || 'mm'; }
 function blankLine(prev) { return { product: prev ? prev.product : 'Circle', shape: prev ? prev.shape : 'Round', unit: prev ? prev.unit : thkUnit(), gauge: '', thk: '', diaUnit: prev ? prev.diaUnit : 'in', dia: '', len: '', wid: '', alloy: '', kg: '', tol: '10', rate: '', remarks: '' }; }
 function newOrder() { return { date: today(), source: '', ref: '', client: '', promised: '', lines: [blankLine()] }; }
@@ -784,7 +784,7 @@ function swapTxt(l, i) { return i !== undefined && looksSwapped(l) && l.sizeOk !
 function skuOf(l) {
   const num = x => String(Math.round(Number(x) * 100) / 100);
   if (!(Number(l.thk) > 0)) return '';
-  const t = num(l.thk).indexOf('.') !== -1 ? num(l.thk) : num(l.thk) + '.0';
+  const k = String(Math.round(Number(l.thk) * 1000) / 1000), t = k.indexOf('.') !== -1 ? k : k + '.0';
   const round = l.shape === 'Round';
   if (round && !(diaMm(l) > 0)) return '';
   if (!round && !(Number(l.len) > 0 && Number(l.wid) > 0)) return '';
@@ -833,7 +833,7 @@ function sizeCard(l, i) {
       ${f('Shape', `<div class="seg">${['Round', 'Rectangular'].map(p => `<button class="${(round ? 'Round' : 'Rectangular') === p ? 'on' : ''}" onclick="setLine(${i},'shape','${p}')">${p === 'Rectangular' ? 'Rect.' : p}</button>`).join('')}</div>`, 'span2', 1)}
       ${f('Thickness in', `<div class="seg">${[['mm', 'mm'], ['gauge', 'Gauge']].map(u => `<button class="${(l.unit || 'mm') === u[0] ? 'on' : ''}" onclick="setUnit(${i},'${u[0]}')">${u[1]}</button>`).join('')}</div>`, '', 1)}
       ${l.unit === 'gauge'
-        ? f('Gauge (SWG)', `<select data-k="${k}gauge">${'<option value="">Pick gauge...</option>' + Object.keys(SWG).map(g => `<option value="${g}" ${String(l.gauge) === g ? 'selected' : ''}>${g} = ${SWG[g].toFixed(2)} mm</option>`).join('')}</select>`, '', 1)
+        ? f('Gauge (SWG)', `<select data-k="${k}gauge">${'<option value="">Pick gauge...</option>' + Object.keys(SWG).map(g => `<option value="${g}" ${String(l.gauge) === g ? 'selected' : ''}>${g} = ${SWG[g].toFixed(3)} mm</option>`).join('')}</select>`, '', 1)
         : f('Thickness (mm)', inp(k + 'thk', l.thk, 'inputmode="decimal" placeholder="e.g. 2.0"'), '', 1)}
       ${round ? f('Dia in', `<div class="seg">${[['in', 'Inches'], ['mm', 'mm']].map(u => `<button class="${(l.diaUnit || 'mm') === u[0] ? 'on' : ''}" onclick="setDiaUnit(${i},'${u[0]}')">${u[1]}</button>`).join('')}</div>`, '', 1)
           + f(l.diaUnit === 'in' ? 'Dia (inches)' : 'Dia (mm)', inp(k + 'dia', l.dia, `inputmode="decimal" placeholder="${l.diaUnit === 'in' ? 'e.g. 17' : 'e.g. 432'}"`), '', 1)
@@ -847,7 +847,7 @@ function setLine(i, key, val) { const l = S.order.lines[i]; l[key] = val; if (ke
 function setUnit(i, u) {
   const l = S.order.lines[i]; if ((l.unit || 'mm') === u) return;
   l.unit = u; localStorage.setItem('fo_thk_unit', u);
-  if (u === 'gauge') { const g = Object.keys(SWG).find(g => SWG[g] === Number(l.thk)); l.gauge = g || ''; if (!g) l.thk = ''; }
+  if (u === 'gauge') { const g = Object.keys(SWG).find(g => Math.abs(SWG[g] - Number(l.thk)) < 0.006); l.gauge = g || ''; l.thk = g ? String(SWG[g]) : ''; }
   render();
 }
 /* keeps the number as typed: usually the unit was wrong, not the number */
@@ -998,7 +998,7 @@ function rtot(ls) {
   return t;
 }
 function rby(ls, key) { const m = new Map(); ls.forEach(l => { const k = typeof key === 'function' ? key(l) : l[key]; if (!m.has(k)) m.set(k, []); m.get(k).push(l); }); return m; }
-function rth(l) { return rn(l.thk); }
+function rth(l) { return String(Math.round(Number(l.thk) * 1000) / 1000); }
 function rthName(k) { return k + ' mm thick'; }
 function rlast(ls) { return ls.reduce((m, l) => l.date > m ? l.date : m, ''); }
 function rnewest(ls) { return ls.slice().sort((a, b) => b.date.localeCompare(a.date) || a.lid.localeCompare(b.lid, undefined, { numeric: true })); }
