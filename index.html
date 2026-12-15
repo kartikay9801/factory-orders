@@ -981,8 +981,8 @@ function viewDeliv() {
       const it = dv.items[l.lid] || (dv.items[l.lid] = { kg: '', pcs: '' });
       const k = 'deliv.items.' + l.lid.replace(/\./g, '_') + '.';
       return `<div class="dl ${it.kg ? 'has' : ''}" id="dl_${esc(l.lid)}">
-        <div class="info"><div class="t"><span class="chip">${esc(l.sku)}</span>${esc(l.lid)}${typeBadge(l)}</div>
-          <div class="s">${esc(l.ref)} · pending <b class="num">${n(l.pend)} kg</b> of ${n(l.kg)} · max ${n(l.maxMore)} kg${l.late !== '' ? ` · <span class="badge bad">${l.late}d late</span>` : ''}</div></div>
+        <div class="info"><div class="t"><span class="chip">${esc(l.sku)}</span><b>${esc(cameBy(l))}</b><span class="muted" style="font-weight:400">${esc(l.lid)}</span>${typeBadge(l)}</div>
+          <div class="s">Pending <b class="num">${n(l.pend)} kg</b> of ${n(l.kg)} · max ${n(l.maxMore)} kg${l.late !== '' ? ` · <span class="badge bad">${l.late}d late</span>` : ''}</div></div>
         ${f('Kg now', `<div class="kgbox"><input data-lid="${esc(l.lid)}" data-f="kg" value="${esc(it.kg)}" inputmode="decimal" oninput="setItem(this)"><button class="btn sm" onclick="fillPending('${esc(l.lid)}')">All</button></div>`)}
         ${f('Pcs / bundles', `<input data-lid="${esc(l.lid)}" data-f="pcs" value="${esc(it.pcs)}" inputmode="numeric" oninput="setItem(this)">`)}
       </div>`;
