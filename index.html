@@ -117,6 +117,16 @@
   .bar.done > span { background: var(--ok); }
   .alert { border-radius: 12px; padding: 12px 14px; margin-bottom: 16px; font-size: 14px; }
   .alert.bad { background: var(--bad-soft); color: #8b1414; border: 1px solid #f5c2c2; }
+  .szgrid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 14px; }
+  .z-prod { grid-column: span 5; } .z-shape { grid-column: span 4; } .z-rate, .z-kg { grid-column: span 3; } .z-rem { grid-column: span 9; } .z-size { grid-column: 1 / -1; }
+  .z-size { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } .z-size.rect { grid-template-columns: 5fr 7fr; }
+  .z-thk, .z-dim { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px; } .rect .z-dim { grid-template-columns: 1.3fr 1fr 1fr; }
+  .szgrid > div, .z-size > div, .szgrid .f { min-width: 0; }
+  @media (max-width: 700px) {
+    .szgrid, .z-size, .z-thk, .z-dim { gap: 10px; } .z-prod, .z-rem { grid-column: 1 / -1; } .z-shape, .z-rate { grid-column: span 6; } .z-kg { grid-column: 1 / -1; }
+    .z-thk, .z-dim { padding: 10px; grid-template-columns: 1fr; } .z-size .seg button { padding: 0 4px; font-size: 14px; }
+    .z-size.rect { grid-template-columns: 1fr; } .rect .z-thk { grid-template-columns: 1fr 1fr; } .rect .z-dim { grid-template-columns: 1fr 1fr; } .rect .z-dim .f:first-child { grid-column: 1 / -1; }
+  }
   .dbad { color: var(--bad); } .swapb { margin-bottom: 8px; white-space: normal; text-align: left; height: auto; padding-top: 8px; padding-bottom: 8px; } .swapq .btn { white-space: normal; height: auto; min-height: 46px; }
   .alert ul { margin: 6px 0 0; padding-left: 18px; }
   .empty { text-align: center; color: var(--muted); padding: 28px 10px; }
@@ -746,13 +756,24 @@ function thkUnit() { return localStorage.getItem('fo_thk_unit') || 'mm'; }
 function blankLine(prev) { return { product: prev ? prev.product : 'Circle', shape: prev ? prev.shape : 'Round', unit: prev ? prev.unit : thkUnit(), gauge: '', thk: '', diaUnit: prev ? prev.diaUnit : 'in', dia: '', len: '', wid: '', alloy: '', kg: '', tol: '10', rate: '', remarks: '' }; }
 function newOrder() { return { date: today(), source: '', ref: '', client: '', promised: '', lines: [blankLine()] }; }
 /* dia is typed in inches (default) or mm; everything is saved and calculated in mm */
-const MAX_IN = 80;
+const MAX_IN = 80, MAX_LEN_IN = 196;
 function diaNum(v) { /* 17, 17.5, 17 1/2, 1/2 */
   const t = String(v === undefined || v === null ? '' : v).trim(), m = t.match(/^(?:(\d+)[ -]+)?(\d+)\/(\d+)$/);
   return m ? (Number(m[1]) || 0) + Number(m[2]) / Number(m[3]) : Number(t);
 }
-function diaMm(l) { const v = diaNum(l.dia); return l.diaUnit === 'in' ? Math.round(v * 2540) / 100 : v; }
+function toMm(x, l) { const v = diaNum(x); return l.diaUnit === 'in' ? Math.round(v * 2540) / 100 : v; }
+function diaMm(l) { return toMm(l.dia, l); }
+function rectTxt(l) {
+  const a = String(l.len || '').trim(), b = String(l.wid || '').trim(); if (!l.diaUnit || (!a && !b)) return '';
+  const A = diaNum(a), B = diaNum(b), inch = l.diaUnit === 'in';
+  if ((a && !(A > 0 && isFinite(A))) || (b && !(B > 0 && isFinite(B)))) return '<b class="dbad">Length and width must be numbers</b><br>';
+  if (inch && Math.max(A, B) > MAX_LEN_IN) return `<b class="dbad">${n(Math.max(A, B))} inch is too big. If it is in mm, tap mm.</b><br>`;
+  const o = v => v ? n(inch ? v * 25.4 : v / 25.4) : '?', t = v => v ? n(v) : '?';
+  const thin = A && B && Number(l.thk) >= Math.min(toMm(a, l), toMm(b, l)) ? '<b class="dbad">Thickness is bigger than the length or width. Please check.</b><br>' : '';
+  return thin + `<b>Size ${t(A)} × ${t(B)} ${inch ? 'inch' : 'mm'} = ${o(A)} × ${o(B)} ${inch ? 'mm' : 'inch'}</b><br>`;
+}
 function diaTxt(l) {
+  if (l.shape !== 'Round') return rectTxt(l);
   if (l.shape !== 'Round' || !l.diaUnit || String(l.dia).trim() === '') return '';
   const v = diaNum(l.dia);
   if (!(v > 0 && isFinite(v))) return '<b class="dbad">Dia must be a number</b><br>';
@@ -787,14 +808,14 @@ function skuOf(l) {
   const k = String(Math.round(Number(l.thk) * 1000) / 1000), t = k.indexOf('.') !== -1 ? k : k + '.0';
   const round = l.shape === 'Round';
   if (round && !(diaMm(l) > 0)) return '';
-  if (!round && !(Number(l.len) > 0 && Number(l.wid) > 0)) return '';
-  return ({ Circle: 'CIR', Slug: 'SLG', Patti: 'PAT' }[l.product] || 'OTH') + '-' + t + 'x' + (round ? 'D' + num(diaMm(l)) : num(l.len) + 'x' + num(l.wid));
+  if (!round && !(toMm(l.len, l) > 0 && toMm(l.wid, l) > 0)) return '';
+  return ({ Circle: 'CIR', Slug: 'SLG', Patti: 'PAT' }[l.product] || 'OTH') + '-' + t + 'x' + (round ? 'D' + num(diaMm(l)) : num(toMm(l.len, l)) + 'x' + num(toMm(l.wid, l)));
 }
 /* weight of one piece in grams: volume (mm3) x 2.71 g/cm3 / 1000 */
 const DENSITY = 2.71;
 function pieceG(l) {
   const t = Number(l.thk); if (!(t > 0)) return 0;
-  const area = l.shape === 'Round' ? Math.PI / 4 * Math.pow(diaMm(l) || 0, 2) : (Number(l.len) || 0) * (Number(l.wid) || 0);
+  const area = l.shape === 'Round' ? Math.PI / 4 * Math.pow(diaMm(l) || 0, 2) : (toMm(l.len, l) || 0) * (toMm(l.wid, l) || 0);
   return area * t * DENSITY / 1000;
 }
 function pieceTxt(l) {
@@ -825,22 +846,28 @@ function viewOrder() {
 }
 function sizeCard(l, i) {
   const k = 'order.lines.' + i + '.';
-  const round = l.shape === 'Round';
+  const round = l.shape === 'Round', inch = l.diaUnit === 'in';
   return `<div class="sizecard"><div class="h"><span class="n">${i + 1}</span><span class="chip" id="sku${i}">${esc(skuOf(l) || 'fill the size')}</span>
       <span class="grow"></span>${S.order.lines.length > 1 ? `<button class="btn sm danger" onclick="removeLine(${i})">${I.trash}<span class="hide-m">Remove</span></button>` : ''}</div>
-    <div class="grid">
-      ${f('Product', `<div class="seg">${['Circle', 'Slug', 'Patti'].map(p => `<button class="${l.product === p ? 'on' : ''}" onclick="setLine(${i},'product','${p}')">${p}</button>`).join('')}</div>`, 'span2', 1)}
-      ${f('Shape', `<div class="seg">${['Round', 'Rectangular'].map(p => `<button class="${(round ? 'Round' : 'Rectangular') === p ? 'on' : ''}" onclick="setLine(${i},'shape','${p}')">${p === 'Rectangular' ? 'Rect.' : p}</button>`).join('')}</div>`, 'span2', 1)}
-      ${f('Thickness in', `<div class="seg">${[['mm', 'mm'], ['gauge', 'Gauge']].map(u => `<button class="${(l.unit || 'mm') === u[0] ? 'on' : ''}" onclick="setUnit(${i},'${u[0]}')">${u[1]}</button>`).join('')}</div>`, '', 1)}
-      ${l.unit === 'gauge'
-        ? f('Gauge (SWG)', `<select data-k="${k}gauge">${'<option value="">Pick gauge...</option>' + Object.keys(SWG).map(g => `<option value="${g}" ${String(l.gauge) === g ? 'selected' : ''}>${g} = ${SWG[g].toFixed(3)} mm</option>`).join('')}</select>`, '', 1)
-        : f('Thickness (mm)', inp(k + 'thk', l.thk, 'inputmode="decimal" placeholder="e.g. 2.0"'), '', 1)}
-      ${round ? f('Dia in', `<div class="seg">${[['in', 'Inches'], ['mm', 'mm']].map(u => `<button class="${(l.diaUnit || 'mm') === u[0] ? 'on' : ''}" onclick="setDiaUnit(${i},'${u[0]}')">${u[1]}</button>`).join('')}</div>`, '', 1)
-          + f(l.diaUnit === 'in' ? 'Dia (inches)' : 'Dia (mm)', inp(k + 'dia', l.dia, `inputmode="decimal" placeholder="${l.diaUnit === 'in' ? 'e.g. 17' : 'e.g. 432'}"`), '', 1)
-        : f('Length (mm)', inp(k + 'len', l.len, 'inputmode="decimal"'), '', 1) + f('Width (mm)', inp(k + 'wid', l.wid, 'inputmode="decimal"'), '', 1)}
-      ${f('Quantity (kg)', inp(k + 'kg', l.kg, 'inputmode="decimal"'), '', 1)}
-      ${f('Rate (₹/kg)', inp(k + 'rate', l.rate, 'inputmode="decimal"'))}
-      ${f('Remarks', inp(k + 'remarks', l.remarks), 'span2')}
+    <div class="szgrid">
+      <div class="z-prod">${f('Product', `<div class="seg">${['Circle', 'Slug', 'Patti'].map(p => `<button class="${l.product === p ? 'on' : ''}" onclick="setLine(${i},'product','${p}')">${p}</button>`).join('')}</div>`, '', 1)}</div>
+      <div class="z-shape">${f('Shape', `<div class="seg">${['Round', 'Rectangular'].map(p => `<button class="${(round ? 'Round' : 'Rectangular') === p ? 'on' : ''}" onclick="setLine(${i},'shape','${p}')">${p === 'Rectangular' ? 'Rect.' : p}</button>`).join('')}</div>`, '', 1)}</div>
+      <div class="z-rate">${f('Rate (₹/kg)', inp(k + 'rate', l.rate, 'inputmode="decimal"'))}</div>
+      <div class="z-size ${round ? '' : 'rect'}">
+        <div class="z-thk">
+          ${f('Thickness in', `<div class="seg">${[['mm', 'mm'], ['gauge', 'Gauge']].map(u => `<button class="${(l.unit || 'mm') === u[0] ? 'on' : ''}" onclick="setUnit(${i},'${u[0]}')">${u[1]}</button>`).join('')}</div>`, '', 1)}
+          ${l.unit === 'gauge'
+            ? f('Gauge (SWG)', `<select data-k="${k}gauge">${'<option value="">Pick gauge...</option>' + Object.keys(SWG).map(g => `<option value="${g}" ${String(l.gauge) === g ? 'selected' : ''}>${g} = ${SWG[g].toFixed(3)} mm</option>`).join('')}</select>`, '', 1)
+            : f('Thickness (mm)', inp(k + 'thk', l.thk, 'inputmode="decimal" placeholder="e.g. 2.0"'), '', 1)}
+        </div>
+        <div class="z-dim">
+          ${f(round ? 'Dia in' : 'Size in', `<div class="seg">${[['in', 'Inches'], ['mm', 'mm']].map(u => `<button class="${(l.diaUnit || 'mm') === u[0] ? 'on' : ''}" onclick="setDiaUnit(${i},'${u[0]}')">${u[1]}</button>`).join('')}</div>`, '', 1)}
+          ${round ? f(inch ? 'Dia (inches)' : 'Dia (mm)', inp(k + 'dia', l.dia, `inputmode="decimal" placeholder="${inch ? 'e.g. 17' : 'e.g. 432'}"`), '', 1)
+            : f(inch ? 'Length (inches)' : 'Length (mm)', inp(k + 'len', l.len, 'inputmode="decimal"'), '', 1) + f(inch ? 'Width (inches)' : 'Width (mm)', inp(k + 'wid', l.wid, 'inputmode="decimal"'), '', 1)}
+        </div>
+      </div>
+      <div class="z-kg">${f('Quantity (kg)', inp(k + 'kg', l.kg, 'inputmode="decimal"'), '', 1)}</div>
+      <div class="z-rem">${f('Remarks', inp(k + 'remarks', l.remarks))}</div>
     </div><div class="pw" id="pw${i}">${swapTxt(l, i)}${pieceTxt(l)}</div></div>`;
 }
 function setLine(i, key, val) { const l = S.order.lines[i]; l[key] = val; if (key === 'product') l.shape = val === 'Patti' ? 'Rectangular' : 'Round'; render(); }
@@ -867,16 +894,17 @@ function orderLive() {
 }
 function saveOrder() {
   const o = S.order;
-  const big = o.lines.map((l, i) => l.shape === 'Round' && l.diaUnit === 'in' && diaNum(l.dia) > MAX_IN ? `Size ${i + 1}: dia ${l.dia} inch is too big. If it is in mm, tap mm.` : '').filter(Boolean);
+  const big = o.lines.map((l, i) => l.shape === 'Round' && l.diaUnit === 'in' && diaNum(l.dia) > MAX_IN ? `Size ${i + 1}: dia ${l.dia} inch is too big. If it is in mm, tap mm.`
+    : l.shape !== 'Round' && l.diaUnit === 'in' && Math.max(diaNum(l.len), diaNum(l.wid)) > MAX_LEN_IN ? `Size ${i + 1}: length or width is too big for inches. If it is in mm, tap mm.` : '').filter(Boolean);
   if (big.length) return showErr(new Error(big.join('\n')));
   const sw = o.lines.findIndex(l => looksSwapped(l) && l.sizeOk !== swapKey(l));
   if (sw !== -1) return askSwap(sw, true);
   const body = Object.assign({}, o, { lines: o.lines.map(l => {
     const round = l.shape === 'Round';
     const gNote = l.unit === 'gauge' && l.gauge ? l.gauge + ' gauge (SWG)' : '';
-    const dNote = round && l.diaUnit === 'in' ? String(l.dia).trim() + ' inch dia' : '';
+    const dNote = l.diaUnit !== 'in' ? '' : round ? String(l.dia).trim() + ' inch dia' : String(l.len).trim() + ' x ' + String(l.wid).trim() + ' inch';
     const remarks = [gNote, dNote].filter(x => x && String(l.remarks || '').indexOf(x) === -1).concat(l.remarks || []).join(' · ');
-    return Object.assign({}, l, { remarks, shape: round ? 'Round' : 'Rectangular', dia: round ? (String(l.dia).trim() === '' ? '' : diaMm(l)) : '', len: round ? '' : l.len, wid: round ? '' : l.wid });
+    return Object.assign({}, l, { remarks, shape: round ? 'Round' : 'Rectangular', dia: round ? (String(l.dia).trim() === '' ? '' : diaMm(l)) : '', len: round || String(l.len).trim() === '' ? '' : toMm(l.len, l), wid: round || String(l.wid).trim() === '' ? '' : toMm(l.wid, l) });
   }) });
   run(call('saveOrder', S.token, body), 'Saving order…').then(r => {
     S.err = null; S.order = newOrder();
