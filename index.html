@@ -306,6 +306,7 @@ const S = {
 
 /* ---------------- icons ---------------- */
 const I = {
+  key: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/></svg>',
   report: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6M9 9h2"/></svg>',
   down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
   share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>',
@@ -452,7 +453,7 @@ function render() {
       <div class="logo"><div class="mark">VA</div><div>Vakharia Aluminium<small>Orders &amp; Deliveries</small></div></div>
       ${tabs.map(t => `<button class="navbtn ${S.tab === t[0] ? 'on' : ''}" onclick="go('${t[0]}')">${I[t[2]]}${t[1]}</button>`).join('')}
       ${S.data.sheetUrl ? `<a class="navbtn sheetbtn" href="${esc(S.data.sheetUrl)}" target="_blank" rel="noopener">${I.sheet}Google Sheet${I.ext}</a>` : ''}
-      <div class="me"><b>${esc(S.user.name)}</b>${esc(S.user.user)} · ${roleName(S.user.role)}<br><button onclick="logout()">Log out</button></div>
+      <div class="me"><b>${esc(S.user.name)}</b>${esc(S.user.user)} · ${roleName(S.user.role)}<br><button onclick="myLogin()">Change login</button> <button onclick="logout()">Log out</button></div>
     </aside>
     <div class="content">
       <div class="top"><div><h1>${TITLES[S.tab]}</h1><div class="sub">Updated ${esc(S.data.updated)}</div></div>
@@ -471,8 +472,32 @@ function meMenu() {
     <p class="muted">Logged in as <b>${esc(S.user.user)}</b> (${roleName(S.user.role)})</p>
     <div class="vcol">${S.user.role === 'admin' ? `<button class="btn" onclick="closeModal();go('admin')">${I.admin}Admin: logins, corrections, log</button>` : ''}
     <button class="btn" onclick="closeModal();go('report')">${I.report}Reports (PDF)</button>
+    <button class="btn" onclick="myLogin()">${I.key}Change my username or PIN</button>
     <button class="btn" onclick="closeModal();showTut()">${I.help}Show the tour again</button>
     <button class="btn danger" onclick="logout()">Log out</button></div>`);
+}
+/* everyone can change their own username and PIN */
+function myLogin() {
+  openModal(`<h2>Change my login<button class="btn sm ghost" onclick="closeModal()">${I.x}</button></h2>
+    <form method="post" action="#" autocomplete="on" style="display:grid;gap:14px" onsubmit="saveMyLogin();return false">
+      <div id="ml_err" style="margin-bottom:-14px"></div>
+      ${f('Username', `<input id="ml_user" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(S.user.user)}">`)}
+      ${f('New PIN (6 or more letters or numbers)', '<input id="ml_new" type="password" autocomplete="new-password" placeholder="Leave empty to keep the same PIN">')}
+      ${f('New PIN again', '<input id="ml_new2" type="password" autocomplete="new-password">')}
+      ${f('Your current PIN', '<input id="ml_pin" type="password" autocomplete="current-password">', '', 1)}
+      <button class="btn pri" type="submit" style="width:100%;justify-content:center">Save</button>
+      <p class="muted" style="margin:0;font-size:13px">Your other phones and laptops will ask you to log in again. This one stays logged in.</p></form>`);
+}
+function saveMyLogin() {
+  const bad = m => { const b = document.getElementById('ml_err'); if (b) { b.innerHTML = `<div class="alert bad">${esc(m).replace(/\n/g, '<br>')}</div>`; b.scrollIntoView({ block: 'nearest' }); } };
+  if (v('ml_new') !== v('ml_new2')) return bad('The two new PINs do not match.');
+  if (!v('ml_pin')) return bad('Type your current PIN.');
+  run(call('changeLogin', S.token, { pin: v('ml_pin'), user: v('ml_user'), newPin: v('ml_new') }), 'Saving…').then(u => {
+    localStorage.setItem('fo_tut_' + u.user, '1');
+    S.user = u; S.data.user = u; S.actWho = '';
+    closeModal(); render(); toast('Login changed. Use it next time you log in.');
+    return load().then(() => { if (S.tab === 'admin') loadAdmin(); });
+  }).catch(e => { if (S.token && document.getElementById('ml_err')) bad(e.message); else toast(e.message); });
 }
 function openModal(html) { document.getElementById('modal').innerHTML = `<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal">${html}</div></div>`; }
 function closeModal() { document.getElementById('modal').innerHTML = ''; }
@@ -622,7 +647,7 @@ function tutSteps() {
     ['clients', 'Clients', 'All client details. Tap a phone number to call. A new client must be added here before entering their order.']
   ];
   if (S.user.role === 'admin') s.push(['admin', 'Admin', 'Tap your initials at the top right, then Admin, to add logins for office staff, correct mistakes and see the full log.']);
-  s.push(['check', 'All set', 'Every entry is saved with your name and the time. To see this tour again, tap your initials at the top right.']);
+  s.push(['check', 'All set', 'Every entry is saved with your name and the time. Tap your initials at the top right to change your username or PIN, or to see this tour again.']);
   return s;
 }
 function maybeTut() { if (S.tutSeen) return; S.tutSeen = true; if (!localStorage.getItem('fo_tut_' + S.user.user)) showTut(); }
