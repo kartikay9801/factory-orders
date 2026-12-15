@@ -1098,7 +1098,7 @@ function addSizes(type, client, rc) { S.order = Object.assign(newOrder(), { type
 function viewRates() {
   const cs = S.data.contracts.slice().sort((a, b) => a.closed - b.closed), open = cs.filter(c => !c.closed);
   return `<div class="toolbar"><div class="grow muted">Client fixes total kg and the rate. Sizes come later, at the same rate.</div><button class="btn pri" onclick="rateForm(true)">${I.plus}New rate contract</button></div>
-  ${cs.map(c => `<div class="card ac"><div class="ahd"><div class="grow"><b>${esc(c.client)}</b><div class="muted">${esc(c.code)} · ${esc(c.date)}${c.ref ? ' · ' + esc(c.ref) : ''}${c.closed ? ' · <span class="badge">closed</span>' : c.left <= 0 ? ' · <span class="badge ok">all sizes given</span>' : ''}</div></div><b class="num">₹${esc(c.rate)}/kg</b></div>
+  ${cs.map(c => `<div class="card ac"><div class="ahd"><div class="grow"><b>${esc(c.client)}</b><div class="muted">${esc(c.code)} · agreed ${esc(c.date)}${c.ref ? ' · ' + esc(c.ref) : ''}${c.closed ? ' · <span class="badge">closed</span>' : c.left <= 0 ? ' · <span class="badge ok">all sizes given</span>' : ''}</div></div><b class="num">₹${esc(c.rate)}/kg</b></div>
     ${num4([['Booked', c.kg], ['Sizes given', c.given], ['Delivered', c.dl], c.closed ? ['Pending', c.pend] : ['Sizes to come', c.left, 'hot']])}
     ${acctBar(c.given, c.dl, c.kg)}
     <div class="acts2">${!c.closed && c.left > 0 ? `<button class="btn sm pri" onclick="addSizes('Fixed rate', ${esc(JSON.stringify(c.client))}, '${esc(c.code)}')">${I.plus}Add sizes</button>` : ''}${ordersBtn(c.code, c.lines)}<button class="btn sm" onclick="makeAcct('rc', '${esc(c.code)}')">${I.down}PDF</button>${c.closed ? '' : `<button class="btn sm danger" onclick="askWhy('closeContract', '${esc(c.code)}')">Close</button>`}</div>
@@ -1110,7 +1110,7 @@ function rateForm(fresh) {
   openModal(`<h2>New rate contract<button class="btn sm ghost" onclick="closeModal()">${I.x}</button></h2>${formErr(S.rfErr)}
     <div class="grid">${f('Client', `<select data-k="rf.client">${opts(names, r.client, 'Pick client...')}</select>`, 'full', 1)}
       ${f('Total kg booked', inp('rf.kg', r.kg, 'inputmode="decimal" placeholder="e.g. 10000"'), '', 1)}${f('Fixed rate (₹/kg)', inp('rf.rate', r.rate, 'inputmode="decimal" placeholder="e.g. 360"'), '', 1)}
-      ${f('Date fixed', inp('rf.date', r.date, `type="date" max="${today()}"`), '', 1)}${f('Reference', inp('rf.ref', r.ref, 'placeholder="e.g. Jan to Mar"'))}
+      ${f('Rate agreed on', inp('rf.date', r.date, `type="date" max="${today()}"`), '', 1)}${f('Reference', inp('rf.ref', r.ref, 'placeholder="e.g. Jan to Mar"'))}
       ${f('Remarks', inp('rf.remarks', r.remarks), 'full')}</div>
     <div class="row" style="margin-top:16px"><span class="grow"></span><button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="saveContract()">${I.check}Save contract</button></div>`);
 }
@@ -1382,7 +1382,7 @@ function buildReport(type, R, f) {
     const c = R.contract;
     body.push(rsum([['Booked', rk2(c.kg), 'kg'], ['Sizes given', rk2(c.given), 'kg'], ['Delivered', rk2(c.dl), 'kg'], c.closed ? ['Pending', rk2(c.pend), 'kg'] : ['Sizes to come', rk2(c.left), 'kg']]));
     if (ls.length) { body.push(...sizeTable(true)); statement('Orders by size', [K_S]); }
-    return finish(rleft(c.client, rclientLine(R.clients[c.client])), [['Contract', c.code + (c.closed ? ' (closed)' : '')], ['Date', c.date], ['Fixed rate', '₹' + c.rate.toFixed(2) + '/kg']].concat(c.ref ? [['Reference', c.ref]] : []), c.client + ' - ' + c.code);
+    return finish(rleft(c.client, rclientLine(R.clients[c.client])), [['Contract', c.code + (c.closed ? ' (closed)' : '')], ['Rate agreed on', c.date], ['Fixed rate', '₹' + c.rate.toFixed(2) + '/kg']].concat(c.ref ? [['Reference', c.ref]] : []), c.client + ' - ' + c.code);
   }
   if (type === 'job') {
     const j = R.job;
