@@ -173,7 +173,8 @@
   .ln .t { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; }
   .ln .p { text-align: right; font-weight: 700; }
   .ln .d { grid-column: 1 / -1; font-size: 12px; color: var(--muted); display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
-  .ln .d .bar { width: 120px; }
+  .ln .d .bar { width: 120px; } .editb { margin-left: auto; color: var(--brand2); } .editb svg { width: 14px; height: 14px; }
+  .lock { font-size: 13px; color: var(--ink2); background: var(--brand-soft); border-radius: 10px; padding: 9px 12px; margin-bottom: 12px; } input:disabled { background: #eef1f6; color: var(--ink2); opacity: 1; -webkit-text-fill-color: var(--ink2); }
   .sizes .sz { display: grid; grid-template-columns: minmax(150px, 220px) 1fr 90px; gap: 12px; align-items: center; padding: 7px 0; font-size: 13px; }
   .sizes .sz .bar { height: 10px; }
   @media (max-width: 520px) { .sizes .sz { grid-template-columns: 1fr 80px; } .sizes .sz .bar { grid-column: 1 / -1; grid-row: 2; } }
@@ -186,7 +187,8 @@
   .sizecard .n { width: 26px; height: 26px; border-radius: 50%; background: var(--brand-soft); color: var(--brand2); display: grid; place-items: center; font-weight: 700; font-size: 13px; }
   .stickybar { position: sticky; bottom: 0; z-index: 4; background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 -4px 20px rgba(15,23,42,.08); padding: 12px 14px; display: flex; align-items: center; gap: 12px; margin-top: 6px; }
   .stickybar .tot { font-size: 13px; color: var(--muted); }
-  .stickybar .tot b { display: block; color: var(--ink); font-size: 17px; }
+  .stickybar .tot b { display: block; color: var(--ink); font-size: 17px; white-space: nowrap; }
+  @media (max-width: 430px) { .stickybar { gap: 8px; } .stickybar .btn { padding-left: 11px; padding-right: 11px; } }
   @media (max-width: 899px) { .stickybar { bottom: calc(var(--tabh) + var(--sab)); margin: 0 -12px; border-radius: 16px 16px 0 0; border-bottom: 0; padding: 12px 16px; } }
   .dl { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; display: grid; grid-template-columns: 1fr 150px 110px; gap: 10px 14px; align-items: center; background: #fff; }
   .dl.has { border-color: var(--brand2); box-shadow: 0 0 0 2px rgba(29,78,216,.12); }
@@ -355,12 +357,13 @@ const I = {
   pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>',
   user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg>',
   x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>'
 };
 
 /* ---------------- server calls ---------------- */
 /* in the trial every action goes to the trial sheet; logins can only be changed outside it */
-const TRIAL_FNS = ['getData', 'getAdmin', 'saveOrder', 'saveDelivery', 'saveClient', 'cancelLine', 'voidChallan', 'reportData', 'saveContract', 'closeContract', 'saveMetal', 'voidMetal', 'clearTrial'];
+const TRIAL_FNS = ['getData', 'getAdmin', 'saveOrder', 'getOrder', 'editOrder', 'saveDelivery', 'saveClient', 'cancelLine', 'voidChallan', 'reportData', 'saveContract', 'closeContract', 'saveMetal', 'voidMetal', 'clearTrial'];
 function call(fn, ...args) {
   if (S.trial) {
     if (['addUser', 'resetPin', 'setUserActive', 'changeLogin'].indexOf(fn) !== -1) return Promise.reject(new Error('Close the trial first, then change logins.'));
@@ -438,7 +441,7 @@ function applyData(d) {
   if (typing) S.needRender = true; else render();
   maybeTut();
 }
-function forget() { S.trial = false; S.order = S.deliv = S.rep = null; S.token = ''; S.user = null; S.data = null; S.admin = null; localStorage.removeItem('fo_token'); localStorage.removeItem('fo_cache'); }
+function forget() { S.trial = false; S.order = S.keepOrder = S.deliv = S.rep = null; S.token = ''; S.user = null; S.data = null; S.admin = null; localStorage.removeItem('fo_token'); localStorage.removeItem('fo_cache'); }
 function showLogin(note) { call('needsSetup').then(ns => ns ? loginView(true, note) : loginView(false, note)).catch(e => loginView(false, e.message)); }
 function loginView(setup, note) {
   document.getElementById('app').innerHTML = `<div class="login-wrap"><div class="login">
@@ -478,7 +481,9 @@ function barTabs() { return ['order', 'deliv', 'dash', canSee('activity') ? 'act
 const TITLES = { dash: 'Dashboard', order: 'New order', deliv: 'Record delivery', activity: 'Activity', report: 'Reports', clients: 'Clients', rates: 'Fixed rates', jobs: 'Job work', admin: 'Admin' };
 function roleName(r) { return r === 'admin' ? 'Admin' : 'Office staff'; }
 function load() { return run(call('getData', S.token)).then(applyData); }
-function go(t) { S.needRender = false; S.tab = t; S.err = null; window.scrollTo(0, 0); if (t === 'admin') loadAdmin(); else render(); quietLoad(20); }
+function go(t) {
+  if (editing()) { if (editDirty()) return askLeave(t); endEdit(); }
+  S.needRender = false; S.tab = t; S.err = null; window.scrollTo(0, 0); if (t === 'admin') loadAdmin(); else render(); quietLoad(20); }
 /* pick up what others entered, without a spinner: on Home and Activity every minute, when one is opened, and when the app comes back to the front */
 const LIVE_TABS = ['dash', 'activity'];
 function quietLoad(minAge) {
@@ -501,17 +506,17 @@ function render() {
   document.getElementById('app').innerHTML = `<div class="shell">
     <aside class="side">
       <div class="logo"><div class="mark">VA</div><div>Vakharia Aluminium<small>Orders &amp; Deliveries</small></div></div>
-      ${tabs.map(t => `<button class="navbtn ${S.tab === t[0] ? 'on' : ''}" onclick="go('${t[0]}')">${I[t[2]]}${t[1]}</button>`).join('')}
+      ${tabs.map(t => `<button class="navbtn ${navTab() === t[0] ? 'on' : ''}" onclick="go('${t[0]}')">${I[t[2]]}${t[1]}</button>`).join('')}
       ${S.data.sheetUrl ? `<a class="navbtn sheetbtn" href="${esc(S.data.sheetUrl)}" target="_blank" rel="noopener">${I.sheet}Google Sheet${I.ext}</a>` : ''}
       <div class="me"><b>${esc(S.user.name)}</b>${esc(S.user.user)} · ${roleName(S.user.role)}<br><button onclick="myLogin()">Change login</button> <button onclick="logout()">Log out</button></div>
     </aside>
     <div class="content">
-      <div class="top"><div><h1>${TITLES[S.tab]}</h1><div class="sub">Updated ${esc(S.data.updated)}</div></div>
+      <div class="top"><div><h1>${S.tab === 'order' && editing() ? 'Edit ' + esc(S.order.no) : TITLES[S.tab]}</h1><div class="sub">Updated ${esc(S.data.updated)}</div></div>
         <div class="right"><button class="btn sm" onclick="refresh()" title="Refresh">${I.refresh}<span class="hide-m">Refresh</span></button>
         <button class="avatar" onclick="meMenu()">${esc(initials(S.user.name))}</button></div></div>
       ${S.trial ? trialBar() : ''}<main>${body}</main>
     </div>
-    <nav class="tabbar">${barTabs().map(id => TABS.find(t => t[0] === id)).map(t => `<button class="${S.tab === t[0] ? 'on' : ''} ${t[0] === 'dash' ? 'home' : ''}" onclick="go('${t[0]}')">${I[t[2]]}<span>${t[1]}</span></button>`).join('')}</nav>
+    <nav class="tabbar">${barTabs().map(id => TABS.find(t => t[0] === id)).map(t => `<button class="${navTab() === t[0] ? 'on' : ''} ${t[0] === 'dash' ? 'home' : ''}" onclick="go('${t[0]}')">${I[t[2]]}<span>${t[1]}</span></button>`).join('')}</nav>
   </div>`;
   if (S.tab === 'order') orderLive();
   if (S.tab === 'deliv') delivLive();
@@ -741,7 +746,7 @@ function viewDash() {
           <div class="d"><div class="bar"><span style="width:${pct(l.dl, l.kg)}%"></span></div>
             <span class="num">${kg(l.dl)} of ${kg(l.kg)} kg sent</span><span>Ordered ${esc(l.date)}</span>
             ${l.promised ? `<span>Due ${esc(l.promised)}</span>` : ''}
-            ${l.late !== '' ? `<span class="badge bad">${l.late} day${l.late === 1 ? '' : 's'} late</span>` : ''}</div>
+            ${l.late !== '' ? `<span class="badge bad">${l.late} day${l.late === 1 ? '' : 's'} late</span>` : ''}${editBtn(l)}</div>
         </div>`).join('')}</div>` : ''}
     </div>`;
   };
@@ -862,9 +867,9 @@ function pieceTxt(l) {
 function viewOrder() {
   if (!S.order) S.order = newOrder();
   const o = S.order, d = S.data;
-  const fixed = !!S.trial && o.type === 'Fixed rate', job = !!S.trial && o.type === 'Job work';
+  const ed = editing(), fixed = !!S.trial && !ed && o.type === 'Fixed rate', job = !!S.trial && o.type === 'Job work';
   const cons = fixed ? d.contracts.filter(c => !c.closed && c.left > 0) : [];
-  const clients = d.clients.filter(c => c.active !== 'No' && (!fixed || cons.some(k => k.client === c.name))).map(c => c.name);
+  const clients = d.clients.filter(c => (c.active !== 'No' || (ed && c.name === o.client)) && (!fixed || cons.some(k => k.client === c.name))).map(c => c.name);
   if (fixed) {
     const mine = cons.filter(c => c.client === o.client);
     if (mine.length === 1) o.rc = mine[0].code;
@@ -873,31 +878,37 @@ function viewOrder() {
   const refLabel = o.source === 'PO' ? 'PO number' : o.source === 'Email' ? 'Email from / subject (optional)' : o.source === 'Verbal' ? 'Note (optional)' : 'PO no. / reference';
   return `${errBox()}
   <div class="card"><h2>Order details</h2><div class="grid">
-    ${S.trial ? f('Type of order', `<div class="seg">${[['', 'Normal'], ['Fixed rate', 'Fixed rate'], ['Job work', 'Job work']].map(t => `<button class="${o.type === t[0] ? 'on' : ''}" onclick="setOrderType('${t[0]}')">${t[1]}</button>`).join('')}</div>`, 'full', 1) : ''}
-    ${f('Client', `<select data-k="order.client">${opts(clients, o.client, fixed && !clients.length ? 'No open rate contract' : 'Pick client...')}</select>`, 'span2', 1)}
+    ${ed && o.type ? `<div class="full">${typeBadge(o)}</div>` : ''}${S.trial && !ed ? f('Type of order', `<div class="seg">${[['', 'Normal'], ['Fixed rate', 'Fixed rate'], ['Job work', 'Job work']].map(t => `<button class="${o.type === t[0] ? 'on' : ''}" onclick="setOrderType('${t[0]}')">${t[1]}</button>`).join('')}</div>`, 'full', 1) : ''}
+    ${ed && (o.sent || o.type === 'Fixed rate') ? f('Client', `<input value="${esc(o.client)}" disabled>`, 'span2') : f('Client', `<select data-k="order.client">${opts(clients, o.client, fixed && !clients.length ? 'No open rate contract' : 'Pick client...')}</select>`, 'span2', 1)}
     ${fixed && o.client ? f('Rate contract', `<select data-k="order.rc"><option value="">Pick contract...</option>${cons.filter(c => c.client === o.client).map(c => `<option value="${esc(c.code)}" ${c.code === o.rc ? 'selected' : ''}>${esc(c.code)} · ₹${esc(c.rate)}/kg · ${n(c.left)} kg left${c.ref ? ' · ' + esc(c.ref) : ''}</option>`).join('')}</select>`, 'span2', 1) : ''}
     ${f('Order came by', `<div class="seg">${d.sources.map(s => `<button class="${o.source === s ? 'on' : ''}" onclick="S.order.source='${s}';render()">${s}</button>`).join('')}</div>`, 'span2', 1)}
     ${f(refLabel, inp('order.ref', o.ref, 'placeholder="' + (o.source === 'Verbal' ? 'e.g. Phone call, taken by Ramesh' : '') + '"'), 'span2', o.source === 'PO')}
     ${f('Order date', inp('order.date', o.date, `type="date" max="${today()}"`), '', 1)}
     ${f('Promised by', inp('order.promised', o.promised, 'type="date"'))}
-  </div><p class="muted" style="margin:10px 0 0">New client? Add it in <a href="#" onclick="go('clients');return false">Clients</a> first.</p><div id="ordacct"></div></div>
+  </div><p class="muted" style="margin:10px 0 0">${ed ? (o.sent ? 'Some goods of this order are already delivered, so the client cannot be changed.</p><p hidden>' : 'Correct what is wrong, or add a size that was missed. Then tap Save changes.</p><p hidden>') : ''}New client? Add it in <a href="#" onclick="go('clients');return false">Clients</a> first.</p><div id="ordacct"></div></div>
   <div class="card"><h2>Sizes</h2>
     ${o.lines.map((l, i) => sizeCard(l, i)).join('')}
     <button class="btn" onclick="addLine()">${I.plus}Add another size</button>
   </div>
   <div class="stickybar"><div class="tot grow" id="ordtot"></div>
-    <button class="btn ghost hide-m" onclick="S.order=newOrder();S.err=null;render()">Clear</button>
-    <button class="btn pri" onclick="saveOrder()">${I.check}Save order</button></div>`;
+    ${ed ? `<button class="btn" onclick="go('dash')">Cancel</button><button class="btn pri" onclick="saveOrder()">${I.check}Save changes</button>`
+      : `<button class="btn ghost hide-m" onclick="S.order=newOrder();S.err=null;render()">Clear</button>
+    <button class="btn pri" onclick="saveOrder()">${I.check}Save order</button>`}</div>`;
 }
 function sizeCard(l, i) {
   const k = 'order.lines.' + i + '.';
   const round = l.shape === 'Round', inch = l.diaUnit === 'in';
-  return `<div class="sizecard"><div class="h"><span class="n">${i + 1}</span><span class="chip" id="sku${i}">${esc(skuOf(l) || 'fill the size')}</span>
-      <span class="grow"></span>${S.order.lines.length > 1 ? `<button class="btn sm danger" onclick="removeLine(${i})">${I.trash}<span class="hide-m">Remove</span></button>` : ''}</div>
+  const locked = l.lid && l.dl > 0, rate = S.order.type === 'Fixed rate' ? f('Fixed rate (₹/kg)', `<input value="${esc(l.rate)}" placeholder="From contract" disabled>`) : S.order.type === 'Job work' ? f('Job charge (₹/kg)', inp(k + 'rate', l.rate, 'inputmode="decimal"'), '', 1) : f('Rate (₹/kg)', inp(k + 'rate', l.rate, 'inputmode="decimal"'));
+  if (locked) return `<div class="sizecard" id="sz${i}"><div class="h"><span class="n">${i + 1}</span><span class="chip" id="sku${i}">${esc(l.sku0)}</span><span class="grow"></span><span class="muted">${esc(l.lid)}</span></div>
+    <div class="lock"><b>${n(l.dl)} kg is already delivered</b>, so the size cannot be changed. You can still correct the kg and rate.</div>
+    <div class="szgrid"><div class="z-rate">${rate}</div><div class="z-kg">${f('Quantity (kg)', inp(k + 'kg', l.kg, 'inputmode="decimal"'), '', 1)}</div><div class="z-rem" style="grid-column:1/-1">${f('Remarks', inp(k + 'remarks', l.remarks))}</div></div>
+    <div class="pw" id="pw${i}">${pieceTxt(l)}</div></div>`;
+  return `<div class="sizecard" id="sz${i}"><div class="h"><span class="n">${i + 1}</span><span class="chip" id="sku${i}">${esc(skuOf(l) || 'fill the size')}</span>
+      <span class="grow"></span>${l.lid ? `<span class="muted">${esc(l.lid)}</span>` : S.order.lines.length > 1 ? `<button class="btn sm danger" onclick="removeLine(${i})">${I.trash}<span class="hide-m">Remove</span></button>` : ''}</div>
     <div class="szgrid">
       <div class="z-prod">${f('Product', `<div class="seg">${['Circle', 'Slug', 'Patti'].map(p => `<button class="${l.product === p ? 'on' : ''}" onclick="setLine(${i},'product','${p}')">${p}</button>`).join('')}</div>`, '', 1)}</div>
       <div class="z-shape">${f('Shape', `<div class="seg">${['Round', 'Rectangular'].map(p => `<button class="${(round ? 'Round' : 'Rectangular') === p ? 'on' : ''}" onclick="setLine(${i},'shape','${p}')">${p === 'Rectangular' ? 'Rect.' : p}</button>`).join('')}</div>`, '', 1)}</div>
-      <div class="z-rate">${S.order.type === 'Fixed rate' ? f('Fixed rate (₹/kg)', `<input value="${esc(l.rate)}" placeholder="From contract" disabled>`) : S.order.type === 'Job work' ? f('Job charge (₹/kg)', inp(k + 'rate', l.rate, 'inputmode="decimal"'), '', 1) : f('Rate (₹/kg)', inp(k + 'rate', l.rate, 'inputmode="decimal"'))}</div>
+      <div class="z-rate">${rate}</div>
       <div class="z-size ${round ? '' : 'rect'}">
         <div class="z-thk">
           ${f('Thickness in', `<div class="seg">${[['mm', 'mm'], ['gauge', 'Gauge']].map(u => `<button class="${(l.unit || 'mm') === u[0] ? 'on' : ''}" onclick="setUnit(${i},'${u[0]}')">${u[1]}</button>`).join('')}</div>`, '', 1)}
@@ -925,17 +936,17 @@ function setUnit(i, u) {
 }
 /* keeps the number as typed: usually the unit was wrong, not the number */
 function setDiaUnit(i, u) { S.order.lines[i].diaUnit = u; render(); }
-function addLine() { const ls = S.order.lines; ls.push(blankLine(ls[ls.length - 1])); render(); }
+function addLine() { const o = S.order, ls = o.lines, l = blankLine(ls[ls.length - 1]); if (o.no && o.type === 'Fixed rate') l.rate = ls[0].rate; ls.push(l); render(); }
 function removeLine(i) { S.order.lines.splice(i, 1); render(); }
 function orderLive() {
   const o = S.order; if (!o) return;
   o.lines.forEach((l, i) => {
-    const el = document.getElementById('sku' + i); if (el) el.textContent = skuOf(l) || 'fill the size';
-    const pw = document.getElementById('pw' + i); if (pw) pw.innerHTML = swapTxt(l, i) + pieceTxt(l);
+    const el = document.getElementById('sku' + i); if (el) el.textContent = (l.dl > 0 && l.sku0) || skuOf(l) || 'fill the size';
+    const pw = document.getElementById('pw' + i); if (pw) pw.innerHTML = (l.dl > 0 ? '' : swapTxt(l, i)) + pieceTxt(l);
   });
   const kg = o.lines.reduce((a, l) => a + (Number(l.kg) || 0), 0);
   const val = o.lines.reduce((a, l) => a + (Number(l.kg) || 0) * (Number(l.rate) || 0), 0);
-  orderAcct(kg);
+  orderAcct(Math.round((kg - (o.own || 0)) * 1000) / 1000);
   const el = document.getElementById('ordtot');
   if (el) el.innerHTML = `${o.lines.length} size${o.lines.length === 1 ? '' : 's'}${val ? ' · ' + rs(val) : ''}<b class="num">${n(kg)} kg</b>`;
 }
@@ -944,8 +955,9 @@ function saveOrder() {
   const big = o.lines.map((l, i) => l.shape === 'Round' && l.diaUnit === 'in' && diaNum(l.dia) > MAX_IN ? `Size ${i + 1}: dia ${l.dia} inch is too big. If it is in mm, tap mm.`
     : l.shape !== 'Round' && l.diaUnit === 'in' && Math.max(diaNum(l.len), diaNum(l.wid)) > MAX_LEN_IN ? `Size ${i + 1}: length or width is too big for inches. If it is in mm, tap mm.` : '').filter(Boolean);
   if (big.length) return showErr(new Error(big.join('\n')));
-  const sw = o.lines.findIndex(l => looksSwapped(l) && l.sizeOk !== swapKey(l));
+  const sw = o.lines.findIndex(l => !(l.dl > 0) && looksSwapped(l) && l.sizeOk !== swapKey(l) && l.key0 !== swapKey(l));
   if (sw !== -1) return askSwap(sw, true);
+  if (o.no && !editDirty()) return go('dash');
   const body = Object.assign({}, o, { lines: o.lines.map(l => {
     const round = l.shape === 'Round';
     const gNote = l.unit === 'gauge' && l.gauge ? l.gauge + ' gauge (SWG)' : '';
@@ -953,11 +965,53 @@ function saveOrder() {
     const remarks = [gNote, dNote].filter(x => x && String(l.remarks || '').indexOf(x) === -1).concat(l.remarks || []).join(' · ');
     return Object.assign({}, l, { remarks, shape: round ? 'Round' : 'Rectangular', dia: round ? (String(l.dia).trim() === '' ? '' : diaMm(l)) : '', len: round || String(l.len).trim() === '' ? '' : toMm(l.len, l), wid: round || String(l.wid).trim() === '' ? '' : toMm(l.wid, l) });
   }) });
+  if (o.no) return run(call('editOrder', S.token, body), 'Saving changes…').then(r => {
+    if (document.activeElement) document.activeElement.blur();
+    endEdit(); S.err = null; S.tab = 'dash'; S.open[o.client] = true; applyData(r.fresh); showClient(o.client);
+    toast(r.changes ? `Saved changes to ${r.no}${r.added ? ` · ${r.added} size${r.added === 1 ? '' : 's'} added` : ''}` : 'Nothing was changed');
+  }).catch(showErr);
   run(call('saveOrder', S.token, body), 'Saving order…').then(r => {
     S.err = null; S.order = newOrder();
     toast(`Saved ${r.no} · ${r.lines} size${r.lines === 1 ? '' : 's'} · ${n(r.kg)} kg`);
     window.scrollTo(0, 0); applyData(r.fresh);
   }).catch(showErr);
+}
+
+/* ---------------- edit a saved order (same form as New order) ---------------- */
+function editing() { return !!(S.order && S.order.no); }
+function navTab() { return S.tab === 'order' && editing() ? 'dash' : S.tab; }
+function editBtn(l) { return `<button class="btn sm editb" onclick="editOrder('${esc(l.no)}','${esc(l.lid)}')">${I.edit}Edit</button>`; }
+function editKey() { const o = S.order; return JSON.stringify([o.client, o.source, o.ref, o.date, o.promised, o.lines.map(l => [l.lid || 'new', l.product, l.shape, l.thk, l.dia, l.len, l.wid, l.diaUnit, l.kg, l.rate, l.remarks])]); }
+function editDirty() { return editKey() !== S.order.key0; }
+function endEdit() { S.order = S.keepOrder || null; S.keepOrder = null; }
+function askLeave(t) {
+  openModal(`<h2>Leave without saving?<button class="btn sm ghost" onclick="closeModal()">${I.x}</button></h2><p>Your changes to ${esc(S.order.no)} are not saved yet.</p>
+    <div class="vcol"><button class="btn pri" onclick="closeModal()">Keep editing</button><button class="btn danger" onclick="closeModal();endEdit();go('${t}')">Leave, do not save</button></div>`);
+}
+function showClient(name) { const h = [...document.querySelectorAll('.client .head')].find(x => x.dataset.client === name); if (h) window.scrollTo(0, Math.max(0, h.getBoundingClientRect().top + window.scrollY - 120)); }
+/* back to the way it was typed: the gauge and inches are kept at the start of the remarks */
+function lineToForm(l) {
+  const x = Object.assign(blankLine(), l, { unit: 'mm', diaUnit: 'mm', dl: Number(l.dl) || 0 });
+  x.remarks = String(l.remarks || '').split(' · ').filter(p => {
+    let m = p.match(/^(\d+) gauge \(SWG\)$/);
+    if (m) { if (SWG[m[1]] && Math.abs(SWG[m[1]] - Number(l.thk)) < 0.0015) { x.unit = 'gauge'; x.gauge = m[1]; } return false; }
+    m = p.match(/^([\d.\/ -]+) inch dia$/);
+    if (m && l.shape === 'Round') { if (Math.abs(diaNum(m[1]) * 25.4 - Number(l.dia)) < 0.02) { x.diaUnit = 'in'; x.dia = m[1]; } return false; }
+    m = p.match(/^([\d.\/ -]+) x ([\d.\/ -]+) inch$/);
+    if (m && l.shape !== 'Round') { if (Math.abs(diaNum(m[1]) * 25.4 - Number(l.len)) < 0.02 && Math.abs(diaNum(m[2]) * 25.4 - Number(l.wid)) < 0.02) { x.diaUnit = 'in'; x.len = m[1]; x.wid = m[2]; } return false; }
+    return true;
+  }).join(' · ');
+  x.sku0 = skuOf(x); x.key0 = swapKey(x);
+  return x;
+}
+function editOrder(no, lid) {
+  run(call('getOrder', S.token, no), 'Opening ' + no + '…').then(o => {
+    if (!editing()) S.keepOrder = S.order; /* a half-filled new order is kept */
+    S.order = Object.assign(o, { lines: o.lines.map(lineToForm), own: o.lines.reduce((a, l) => a + Number(l.kg), 0) });
+    S.order.key0 = editKey(); S.err = null; S.needRender = false; S.tab = 'order'; window.scrollTo(0, 0); render();
+    const i = o.lines.findIndex(l => l.lid === lid), el = i > 0 && document.getElementById('sz' + i);
+    if (el) window.scrollTo(0, Math.max(0, el.getBoundingClientRect().top + window.scrollY - 120));
+  }).catch(e => toast(e.message));
 }
 
 /* ---------------- delivery ---------------- */
@@ -1056,7 +1110,7 @@ function saveClient() {
 }
 
 /* ---------------- trial: fixed rates and job work ---------------- */
-function swapSide(on) { S.trial = on; S.order = S.deliv = S.rep = S.admin = null; S.open = {}; S.err = null; S.rateOpen = {}; }
+function swapSide(on) { S.trial = on; S.order = S.keepOrder = S.deliv = S.rep = S.admin = null; S.open = {}; S.err = null; S.rateOpen = {}; }
 function startTrial() {
   closeModal();
   run(call('startTrial', S.token), 'Opening the trial…').then(d => { swapSide(true); S.tab = 'rates'; window.scrollTo(0, 0); applyData(d); }).catch(e => toast(e.message));
@@ -1094,7 +1148,7 @@ function orderAcct(kgNow) {
 
 function acctBar(given, dl, total) { const p = v => total > 0 ? Math.min(100, Math.max(0, v / total * 100)) : 0; return `<div class="two"><span class="g" style="width:${p(given)}%"></span><span class="d" style="width:${p(dl)}%"></span></div><div class="key"><span><i style="background:#1d4ed8"></i>Delivered</span><span><i style="background:#a9c3f7"></i>Sizes given</span></div>`; }
 function acctLines(lines) {
-  return lines.map(l => `<div class="rw"><div class="grow"><span class="chip">${esc(l.sku)}</span><small>${esc(l.lid)} · ${esc(l.date)} · ${esc(l.status)}</small></div><div class="r"><b class="num">${n(l.dl)} of ${n(l.kg)} kg</b><small>${l.pend ? n(l.pend) + ' kg pending' : 'nothing pending'}</small></div></div>`).join('');
+  return lines.map(l => `<div class="rw"><div class="grow"><span class="chip">${esc(l.sku)}</span><small>${esc(l.lid)} · ${esc(l.date)} · ${esc(l.status)}</small></div><div class="r"><b class="num">${n(l.dl)} of ${n(l.kg)} kg</b><small>${l.pend ? n(l.pend) + ' kg pending' : 'nothing pending'}</small></div>${l.status === 'Cancelled' ? '' : editBtn(l)}</div>`).join('');
 }
 function togAcct(k) { S.rateOpen = S.rateOpen || {}; S.rateOpen[k] = !S.rateOpen[k]; render(); }
 function num4(a) { return `<div class="nums">${a.map(x => `<div class="${x[2] || ''}">${x[0]}<b class="num">${n(x[1])} kg</b></div>`).join('')}</div>`; }
