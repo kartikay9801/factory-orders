@@ -435,14 +435,17 @@ function logout() { call('logout', S.token).catch(() => {}); forget(); closeModa
 
 /* ---------------- shell ---------------- */
 const TABS = [['dash', 'Home', 'home'], ['order', 'New Order', 'order'], ['deliv', 'Delivery', 'deliv'], ['activity', 'Activity', 'activity'], ['report', 'Reports', 'report'], ['clients', 'Clients', 'clients'], ['admin', 'Admin', 'admin']];
-const BAR = ['order', 'deliv', 'dash', 'activity', 'clients'];
+const ADMIN_TABS = ['activity', 'admin']; /* office staff never see these */
+function canSee(t) { return S.user.role === 'admin' || ADMIN_TABS.indexOf(t) === -1; }
+function barTabs() { return ['order', 'deliv', 'dash', canSee('activity') ? 'activity' : 'report', 'clients']; }
 const TITLES = { dash: 'Dashboard', order: 'New order', deliv: 'Record delivery', activity: 'Activity', report: 'Reports', clients: 'Clients', admin: 'Admin' };
 function roleName(r) { return r === 'admin' ? 'Admin' : 'Office staff'; }
 function load() { return run(call('getData', S.token)).then(applyData); }
 function go(t) { S.needRender = false; S.tab = t; S.err = null; window.scrollTo(0, 0); if (t === 'admin') loadAdmin(); else render(); }
 function render() {
   if (!S.user || !S.data) return;
-  const tabs = TABS.filter(t => t[0] !== 'admin' || S.user.role === 'admin');
+  if (!canSee(S.tab)) S.tab = 'dash';
+  const tabs = TABS.filter(t => canSee(t[0]));
   const body = { dash: viewDash, order: viewOrder, deliv: viewDeliv, activity: viewActivity, report: viewReport, clients: viewClients, admin: viewAdmin }[S.tab]();
   document.getElementById('app').innerHTML = `<div class="shell">
     <aside class="side">
@@ -457,7 +460,7 @@ function render() {
         <button class="avatar" onclick="meMenu()">${esc(initials(S.user.name))}</button></div></div>
       <main>${body}</main>
     </div>
-    <nav class="tabbar">${BAR.map(id => TABS.find(t => t[0] === id)).map(t => `<button class="${S.tab === t[0] ? 'on' : ''} ${t[0] === 'dash' ? 'home' : ''}" onclick="go('${t[0]}')">${I[t[2]]}<span>${t[1]}</span></button>`).join('')}</nav>
+    <nav class="tabbar">${barTabs().map(id => TABS.find(t => t[0] === id)).map(t => `<button class="${S.tab === t[0] ? 'on' : ''} ${t[0] === 'dash' ? 'home' : ''}" onclick="go('${t[0]}')">${I[t[2]]}<span>${t[1]}</span></button>`).join('')}</nav>
   </div>`;
   if (S.tab === 'order') orderLive();
   if (S.tab === 'deliv') delivLive();
@@ -614,7 +617,8 @@ function tutSteps() {
     ['home', 'Home', 'The middle button. Shows what is still to be delivered: total kg, each client, and charts. Tap a client to see its sizes.'],
     ['order', 'New Order', 'When an order comes in: pick the client, how it came (PO / Email / Verbal), then add one card per size with the kg.'],
     ['deliv', 'Delivery', 'When goods leave the factory: pick the client, type the challan number, and enter the kg against each size that went out.'],
-    ['activity', 'Activity', 'Orders and deliveries entered today, this week or this month, and who entered each one.'],
+    canSee('activity') ? ['activity', 'Activity', 'Orders and deliveries entered today, this week or this month, and who entered each one.']
+      : ['report', 'Reports', 'Make a PDF for a client, a thickness, pending orders or deliveries.'],
     ['clients', 'Clients', 'All client details. Tap a phone number to call. A new client must be added here before entering their order.']
   ];
   if (S.user.role === 'admin') s.push(['admin', 'Admin', 'Tap your initials at the top right, then Admin, to add logins for office staff, correct mistakes and see the full log.']);
