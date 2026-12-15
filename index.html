@@ -117,7 +117,7 @@
   .bar.done > span { background: var(--ok); }
   .alert { border-radius: 12px; padding: 12px 14px; margin-bottom: 16px; font-size: 14px; }
   .alert.bad { background: var(--bad-soft); color: #8b1414; border: 1px solid #f5c2c2; }
-  .dbad { color: var(--bad); }
+  .dbad { color: var(--bad); } .swapb { margin-bottom: 8px; white-space: normal; text-align: left; height: auto; padding-top: 8px; padding-bottom: 8px; } .swapq .btn { white-space: normal; height: auto; min-height: 46px; }
   .alert ul { margin: 6px 0 0; padding-left: 18px; }
   .empty { text-align: center; color: var(--muted); padding: 28px 10px; }
 
@@ -759,6 +759,28 @@ function diaTxt(l) {
   if (l.diaUnit === 'in') return v > MAX_IN ? `<b class="dbad">Dia ${esc(l.dia)} inch is too big. If it is in mm, tap mm.</b><br>` : `<b>Dia ${esc(l.dia)} inch = ${n(diaMm(l))} mm</b><br>`;
   return `<b>Dia ${n(v)} mm = ${n(Math.round(v / 25.4 * 100) / 100)} inch</b><br>`;
 }
+/* thickness bigger than dia is nearly always the two boxes mixed up. With dia in inches the mm check alone misses it
+   (thickness 31, dia 1.61), so a thick number above 12 mm that is also bigger than the typed dia counts too. */
+function looksSwapped(l) {
+  const t = Number(l.thk), v = diaNum(l.dia);
+  return l.shape === 'Round' && t > 0 && v > 0 && isFinite(v) && (t > diaMm(l) || (l.diaUnit === 'in' && t > 12 && t > v));
+}
+function swapKey(l) { return [l.thk, l.dia, l.diaUnit].join('|'); }
+function askSwap(i, saving) {
+  const l = S.order.lines[i], t = n(l.thk), d = n(diaNum(l.dia)), go2 = saving ? 1 : 0;
+  openModal(`<h2>Size ${i + 1}: are thickness and dia swapped?<button class="btn sm ghost" onclick="closeModal()">${I.x}</button></h2>
+    <p>You typed <b>thickness ${esc(t)} mm</b> and <b>dia ${esc(d)} ${l.diaUnit === 'in' ? 'inch' : 'mm'}</b>.</p>
+    <div class="vcol swapq"><button class="btn pri" onclick="doSwap(${i},'mm',${go2})">Swap: thickness ${esc(d)} mm, dia ${esc(t)} mm</button>
+      ${Number(l.thk) <= MAX_IN ? `<button class="btn pri" onclick="doSwap(${i},'in',${go2})">Swap: thickness ${esc(d)} mm, dia ${esc(t)} inch</button>` : ''}
+      <button class="btn" onclick="keepSize(${i},${go2})">No, it is right as typed</button></div>`);
+}
+function doSwap(i, unit, saving) {
+  const l = S.order.lines[i], t = String(l.thk), d = String(Math.round(diaNum(l.dia) * 1000) / 1000);
+  Object.assign(l, { unit: 'mm', gauge: '', thk: d, dia: t, diaUnit: unit, sizeOk: '' }); l.sizeOk = swapKey(l);
+  closeModal(); render(); if (saving) saveOrder();
+}
+function keepSize(i, saving) { const l = S.order.lines[i]; l.sizeOk = swapKey(l); closeModal(); render(); if (saving) saveOrder(); }
+function swapTxt(l, i) { return i !== undefined && looksSwapped(l) && l.sizeOk !== swapKey(l) ? `<button class="btn sm danger swapb" onclick="askSwap(${i})">Thickness and dia swapped?</button><br>` : ''; }
 function skuOf(l) {
   const num = x => String(Math.round(Number(x) * 100) / 100);
   if (!(Number(l.thk) > 0)) return '';
@@ -819,7 +841,7 @@ function sizeCard(l, i) {
       ${f('Quantity (kg)', inp(k + 'kg', l.kg, 'inputmode="decimal"'), '', 1)}
       ${f('Rate (₹/kg)', inp(k + 'rate', l.rate, 'inputmode="decimal"'))}
       ${f('Remarks', inp(k + 'remarks', l.remarks), 'span2')}
-    </div><div class="pw" id="pw${i}">${pieceTxt(l)}</div></div>`;
+    </div><div class="pw" id="pw${i}">${swapTxt(l, i)}${pieceTxt(l)}</div></div>`;
 }
 function setLine(i, key, val) { const l = S.order.lines[i]; l[key] = val; if (key === 'product') l.shape = val === 'Patti' ? 'Rectangular' : 'Round'; render(); }
 function setUnit(i, u) {
@@ -836,7 +858,7 @@ function orderLive() {
   const o = S.order; if (!o) return;
   o.lines.forEach((l, i) => {
     const el = document.getElementById('sku' + i); if (el) el.textContent = skuOf(l) || 'fill the size';
-    const pw = document.getElementById('pw' + i); if (pw) pw.innerHTML = pieceTxt(l);
+    const pw = document.getElementById('pw' + i); if (pw) pw.innerHTML = swapTxt(l, i) + pieceTxt(l);
   });
   const kg = o.lines.reduce((a, l) => a + (Number(l.kg) || 0), 0);
   const val = o.lines.reduce((a, l) => a + (Number(l.kg) || 0) * (Number(l.rate) || 0), 0);
@@ -847,6 +869,8 @@ function saveOrder() {
   const o = S.order;
   const big = o.lines.map((l, i) => l.shape === 'Round' && l.diaUnit === 'in' && diaNum(l.dia) > MAX_IN ? `Size ${i + 1}: dia ${l.dia} inch is too big. If it is in mm, tap mm.` : '').filter(Boolean);
   if (big.length) return showErr(new Error(big.join('\n')));
+  const sw = o.lines.findIndex(l => looksSwapped(l) && l.sizeOk !== swapKey(l));
+  if (sw !== -1) return askSwap(sw, true);
   const body = Object.assign({}, o, { lines: o.lines.map(l => {
     const round = l.shape === 'Round';
     const gNote = l.unit === 'gauge' && l.gauge ? l.gauge + ' gauge (SWG)' : '';
