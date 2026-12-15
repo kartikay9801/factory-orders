@@ -885,16 +885,17 @@ function saveClient() {
   }).catch(e => { S.cfErr = e.message; clientForm(); });
 }
 
-/* REPORT-BEGIN - PDF reports (pdfmake). Kept in one block so it can be tested on its own. */
-const RPT = { NAVY: '#0f2a5f', INK: '#111827', MUT: '#6b7280', LINE: '#e5e7eb', OK: '#15803d', PART: '#b45309', LATE: '#b91c1c', W: 515.28 };
+/* REPORT-BEGIN - PDF reports (pdfmake). Kept in one block so it can be tested on its own.
+   Black only, Arial-width font, grouped by thickness. */
+const RPT = { W: 515.28, PAD: 4, HAIR: 0.35, K: '#000000' };
 const RTYPES = [
-  ['client', 'One client', 'Every size for one client, open first'],
-  ['clients', 'Several clients', 'Pick clients, grouped client then size'],
-  ['size', 'One size', 'One size across all clients'],
-  ['sizes', 'Several sizes', 'For example all circles, grouped by size'],
+  ['client', 'One client', 'All orders of one client, thickness by thickness'],
+  ['clients', 'Several clients', 'Pick clients, then thickness by thickness'],
+  ['thick', 'One thickness', 'One thickness across all clients'],
+  ['thicks', 'Several thicknesses', 'For example all circles, thickness by thickness'],
   ['pending', 'Pending & overdue', 'Everything still to deliver, as on today'],
   ['register', 'Delivery register', 'Every challan sent in a period']];
-const RTITLE = { client: 'Client Statement', clients: 'Clients Statement', size: 'Size Statement', sizes: 'Sizes Statement', pending: 'Pending Report', register: 'Delivery Register' };
+const RTITLE = { client: 'Client Statement', clients: 'Clients Statement', thick: 'Thickness Statement', thicks: 'Thickness-wise Statement', pending: 'Pending Report', register: 'Delivery Register' };
 function rfd(iso) { return iso ? iso.slice(8, 10) + '-' + iso.slice(5, 7) + '-' + iso.slice(0, 4) : ''; }
 function rk2(v) { return Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 function rint(v) { return Math.round(v || 0).toLocaleString('en-IN'); }
@@ -907,277 +908,273 @@ function rtot(ls) {
   ls.forEach(l => { t.okg += l.kg; t.dkg += l.dl; t.pkg += l.pend; t.pval += l.pend * l.rate; if (l.late) t.over += l.pend; t.pcs += rpcs(l.pend, rpg(l)); });
   return t;
 }
-function rby(ls, key) { const o = {}; ls.forEach(l => (o[l[key]] = o[l[key]] || []).push(l)); return o; }
+function rby(ls, key) { const m = new Map(); ls.forEach(l => { const k = typeof key === 'function' ? key(l) : l[key]; if (!m.has(k)) m.set(k, []); m.get(k).push(l); }); return m; }
+function rth(l) { return rn(l.thk); }
+function rthName(k) { return k + ' mm thick'; }
 function rlast(ls) { return ls.reduce((m, l) => l.date > m ? l.date : m, ''); }
-function ropenFirst(ls) { return ls.slice().sort((a, b) => (a.pend === 0) - (b.pend === 0) || b.date.localeCompare(a.date) || a.lid.localeCompare(b.lid)); }
-function rpct(a) { return a.map(p => RPT.W * p / 100 - 10); } /* minus 5 + 5 cell padding */
+function rnewest(ls) { return ls.slice().sort((a, b) => b.date.localeCompare(a.date) || a.lid.localeCompare(b.lid, undefined, { numeric: true })); }
+function rdim(l) { return l.shape === 'Round' ? rn(l.dia) + ' mm dia' : rn(l.len) + ' × ' + rn(l.wid) + ' mm'; }
+function rsize(l) { return l.product + ', ' + rdim(l); }
+function rpct(a) { return a.map(p => RPT.W * p / 100 - 2 * RPT.PAD); } /* column % minus cell padding */
 function T(text, o) { return Object.assign({ text: text }, o || {}); }
 function N(text, o) { return Object.assign({ text: text, alignment: 'right', noWrap: true }, o || {}); }
-function L(t, right) { return T(String(t).toUpperCase(), { fontSize: 7.5, color: RPT.MUT, bold: true, characterSpacing: 0.5, alignment: right ? 'right' : 'left' }); }
-function rsub(l) { return [l.src + (l.ref ? ': ' + l.ref : ''), '₹' + Number(l.rate || 0).toFixed(2) + '/kg'].join('  ·  '); }
-function rsizeDesc(l) {
-  const dim = l.shape === 'Round' ? rn(l.dia) + ' mm dia' : rn(l.len) + ' × ' + rn(l.wid) + ' mm';
-  const pg = rpg(l);
-  return [l.product + ' · ' + (l.shape === 'Round' ? 'Round' : 'Rectangular'), rn(l.thk) + ' mm thick', dim, pg ? '1 piece ≈ ' + rk2(pg) + ' g' : ''].filter(Boolean).join('  ·  ');
-}
+function L(t, right) { return T(t, { fontSize: 8.5, bold: true, alignment: right ? 'right' : 'left' }); }
 
 /* ---- building blocks ---- */
+function rlay(h, o) { /* table layout: black rules, standard padding; h(i, n) = rule thickness */
+  return Object.assign({ hLineWidth: (i, n) => h(i, n.table.body.length), hLineColor: () => RPT.K, vLineWidth: () => 0, vLineColor: () => RPT.K,
+    paddingLeft: () => RPT.PAD, paddingRight: () => RPT.PAD, paddingTop: () => 4, paddingBottom: () => 4 }, o || {});
+}
 function rsum(cells) {
-  return { table: { widths: cells.map(() => '*'), body: [cells.map(c => ({ stack: [L(c[0]), { text: [T(c[1], { fontSize: 13, bold: true, color: c[3] || RPT.INK }), c[2] ? T(' ' + c[2], { fontSize: 8, color: RPT.MUT }) : ''], margin: [0, 3, 0, 0] }] }))] },
-    layout: { hLineWidth: () => 1, hLineColor: () => RPT.LINE, vLineWidth: (i, n) => i === 0 || i === n.table.widths.length ? 0 : 1, vLineColor: () => RPT.LINE,
-      paddingLeft: i => i ? 12 : 0, paddingRight: () => 4, paddingTop: () => 9, paddingBottom: () => 9 }, margin: [0, 14, 0, 16] };
+  return { table: { widths: cells.map(() => '*'), body: [cells.map(c => ({ stack: [T(c[0], { fontSize: 8.5 }), { text: [T(c[1], { fontSize: 13, bold: true }), c[2] ? T(' ' + c[2], { fontSize: 8.5 }) : ''], margin: [0, 2, 0, 0] }] }))] },
+    layout: rlay(() => 0.75, { vLineWidth: () => 0.75, paddingLeft: () => 8, paddingTop: () => 6, paddingBottom: () => 5 }), margin: [0, 10, 0, 14] };
 }
 function rh3(t, first, note) {
-  const head = T(t.toUpperCase(), { fontSize: 9, bold: true, color: RPT.MUT, characterSpacing: 0.6 });
-  return note ? { columns: [head, T(note, { fontSize: 7.5, color: RPT.MUT, alignment: 'right', margin: [0, 2, 0, 0] })], margin: [0, first ? 0 : 16, 0, 6], headlineLevel: 1 }
-    : Object.assign(head, { margin: [0, first ? 0 : 16, 0, 6], headlineLevel: 1 });
+  const head = T(t, { fontSize: 11, bold: true });
+  return { columns: [head, T(note || '', { fontSize: 8.5, alignment: 'right', margin: [0, 2, 0, 0] })], margin: [0, first ? 0 : 14, 0, 5] };
+}
+/* heading + small table as one piece, so a page never ends on a lone heading */
+function rsmallT(title, first, head, rows, total, widths) {
+  const t = rsmall(head, rows, total, widths), hl = t.layout.hLineWidth;
+  t.table.body.unshift([Object.assign(rh3(title, true), { colSpan: head.length, margin: [-RPT.PAD, 0, 0, 1] })].concat(head.slice(1).map(() => ({}))));
+  t.table.headerRows = 2; t.table.keepWithHeaderRows = 2;
+  t.layout.hLineWidth = (i, n) => i === 0 ? 0 : hl(i - 1, { table: { body: n.table.body.slice(1) } });
+  t.layout.paddingTop = i => i ? 4 : 0;
+  t.margin = [0, first ? 0 : 14, 0, 0];
+  return t;
 }
 function rsmall(head, rows, total, widths) {
-  const body = [head.map((h, i) => L(h, i > 0))].concat(rows.map(r => r.map((c, i) => i ? (typeof c === 'object' ? Object.assign({ alignment: 'right', noWrap: true }, c) : N(c)) : (typeof c === 'object' ? c : T(c)))));
-  if (total) body.push(total.map((c, i) => i ? N(c, { bold: true }) : T(c, { bold: true })));
-  const n = body.length;
-  return { table: { headerRows: 1, widths: widths, body: body }, layout: {
-    hLineWidth: i => i === 1 ? 1 : (total && i === n - 1) ? 1 : (i > 1 && i < n) || (!total && i === n) ? 0.75 : 0,
-    hLineColor: i => i === 1 || (total && i === n - 1) ? RPT.INK : RPT.LINE, vLineWidth: () => 0,
-    paddingLeft: () => 5, paddingRight: () => 5, paddingTop: i => i ? 5 : 0, paddingBottom: () => 5 } };
+  const cell = (c, i, o) => i ? N(c, o) : T(c, Object.assign({ bold: true }, o));
+  const body = [head.map((h, i) => L(h, i > 0))].concat(rows.map(r => r.map((c, i) => cell(c, i))));
+  if (total) body.push(total.map((c, i) => cell(c, i, { bold: true })));
+  return { table: { headerRows: 1, widths: widths, body: body, dontBreakRows: true }, layout: rlay((i, n) => i <= 1 || i === n || (total && i === n - 1) ? 0.75 : RPT.HAIR) };
 }
-/* one table of rows that never splits across pages; heads = heading rows glued on top */
+/* one table of rows that never splits across pages; heading rows are glued on top so they never sit alone */
 function rblock(widths, rows, unbreakable) {
-  const n = rows.length;
-  const block = { table: { widths: widths, body: rows.map(r => r.cells), dontBreakRows: true }, layout: {
-    hLineWidth: i => i === 0 ? 0 : (rows[i - 1].line ? rows[i - 1].line[0] : 0), hLineColor: i => i === 0 ? RPT.LINE : (rows[i - 1].line ? rows[i - 1].line[1] : RPT.LINE),
-    vLineWidth: () => 0, paddingLeft: () => 5, paddingRight: () => 5,
-    paddingTop: i => rows[i].pt === undefined ? 1 : rows[i].pt, paddingBottom: i => rows[i].pb === undefined ? 1 : rows[i].pb,
-    fillColor: i => rows[i].fill || null } };
+  const block = { table: { widths: widths, body: rows.map(r => r.cells), dontBreakRows: true },
+    layout: rlay(i => i === 0 ? (rows[0].top || 0) : Math.max(rows[i - 1].line || 0, (rows[i] && rows[i].top) || 0), {
+      paddingTop: i => rows[i].pt === undefined ? 1 : rows[i].pt, paddingBottom: i => rows[i].pb === undefined ? 1 : rows[i].pb }) };
   if (unbreakable) block.unbreakable = true;
   return block;
 }
 function hBand(title, n) {
-  return { cells: [{ text: [T(title.toUpperCase()), T('  ·  ' + n + ' order line' + (n === 1 ? '' : 's'), { color: RPT.MUT, bold: false })], colSpan: 7, bold: true, fontSize: 8.5, characterSpacing: 0.6 }, {}, {}, {}, {}, {}, {}], pt: 16, pb: 2 };
+  return { cells: [{ text: [T(title.toUpperCase(), { bold: true }), T('   ' + n + ' order line' + (n === 1 ? '' : 's'), { fontSize: 8.5 })], colSpan: 7, fontSize: 10 }, {}, {}, {}, {}, {}, {}], pt: 12, pb: 3 };
 }
-function hSec(name, sub, lvl) {
-  return { cells: [T(name, { colSpan: 3, bold: true, fontSize: lvl === 1 ? 10.5 : 9.5, color: lvl === 1 ? RPT.NAVY : RPT.INK }), {}, {},
-    { text: sub, colSpan: 4, alignment: 'right', fontSize: 8, color: RPT.MUT, margin: [0, 2, 0, 0] }, {}, {}, {}],
-    pt: lvl === 1 ? 14 : 10, pb: 4, line: lvl === 1 ? [1.5, RPT.NAVY] : [1, '#9ca3af'] };
+function hSec(name, t, lvl, extra) {
+  return { cells: [T(name, { colSpan: 3, bold: true, fontSize: lvl === 1 ? 11 : 9.5 }), {}, {},
+    { text: [T(extra ? '' : 'Ordered ' + rk2(t.okg) + '   '), T(t.pkg ? 'Pending ' + rk2(t.pkg) : 'Delivered ' + rk2(t.dkg), { bold: true }), extra ? T('   ' + extra, { bold: true }) : ''], colSpan: 4, alignment: 'right', fontSize: 8.5, margin: [0, lvl === 1 ? 2 : 1, 0, 0] }, {}, {}, {}],
+    pt: lvl === 1 ? 11 : 7, pb: 3, line: lvl === 1 ? 1 : 0.6 };
 }
 function rstatus(l) {
-  const s = l.pend === 0 ? T('Completed', { color: RPT.OK }) : l.dl ? T('Part delivered', { color: RPT.PART }) : T('Open', { color: '#374151' });
-  return l.late && l.pend ? { stack: [s, T(l.late + ' days late', { fontSize: 7.5, color: RPT.LATE })], noWrap: true } : Object.assign(s, { noWrap: true });
+  const s = l.pend === 0 ? 'Completed' : l.dl ? 'Part delivered' : 'Open';
+  return l.late && l.pend ? { stack: [T(s), T(l.late + (l.late === 1 ? ' day late' : ' days late'), { bold: true, fontSize: 8.5 })], noWrap: true } : T(s, { noWrap: true });
 }
-const MW = rpct([31, 12, 11, 11, 11, 14, 10]);
+const MW = rpct([30, 11.5, 11.5, 11.5, 11.5, 14, 10]);
 const MHEAD = ['Particulars', 'Date', 'Ordered', 'Delivered', 'Pending', 'Status', 'By'];
-function rgroup(l, main, heads, withLid) {
+/* what an order line is: size in bold, then order no + how it came, then rate + piece weight */
+function rwhat(l) {
   const pg = rpg(l);
-  const rows = heads.slice();
-  rows.push({ cells: [{ stack: [T(main, { bold: true }), T((withLid ? l.lid + '  ·  ' : '') + rsub(l), { fontSize: 8, color: RPT.MUT })] }, T(rfd(l.date)), N(rk2(l.kg)), N(rk2(l.dl)), N(rk2(l.pend), { bold: true }), rstatus(l), T(l.by)], pt: 7 });
-  const sm = o => Object.assign({ fontSize: 8.5, color: '#4b5563' }, o);
+  return { stack: [T(rsize(l), { bold: true }), T(l.lid + ' · ' + l.src + (l.ref ? ': ' + l.ref : ''), { fontSize: 8.5 }),
+    T('₹' + Number(l.rate || 0).toFixed(2) + '/kg' + (pg ? ' · 1 pc ≈ ' + rk2(pg) + ' g' : ''), { fontSize: 8.5 })] };
+}
+function rgroup(l, heads) {
+  const pg = rpg(l), rows = heads.slice();
+  rows.push({ cells: [rwhat(l), T(rfd(l.date), { noWrap: true }), N(rk2(l.kg)), N(rk2(l.dl)), N(rk2(l.pend), { bold: true }), rstatus(l), T(l.by)], pt: 5 });
   l.dels.forEach(d => {
-    const pc = d.pcs !== '' && d.pcs !== undefined ? rint(d.pcs) + ' pcs' : pg ? '≈' + rint(rpcs(d.kg, pg)) + ' pcs' : '';
-    rows.push({ cells: [sm({ text: [T('Challan ' + d.challan), T(pc ? '  ·  ' + pc : '', { color: RPT.MUT })], margin: [10, 0, 0, 0] }), sm(T(rfd(d.date))), '', sm(N(rk2(d.kg))), '', '', sm(T(d.by))] });
+    const pc = d.pcs !== '' && d.pcs !== undefined ? rint(d.pcs) + ' pcs' : pg ? '≈ ' + rint(rpcs(d.kg, pg)) + ' pcs' : '';
+    rows.push({ cells: [T('Challan ' + d.challan + (pc ? ' · ' + pc : ''), { margin: [10, 0, 0, 0] }), T(rfd(d.date), { noWrap: true }), '', N(rk2(d.kg)), '', '', T(d.by)] });
   });
-  if (!l.dels.length) rows.push({ cells: [sm({ text: 'No delivery yet', color: RPT.MUT, margin: [10, 0, 0, 0] }), '', '', '', '', '', ''] });
-  rows[rows.length - 1].pb = 7; rows[rows.length - 1].line = [0.75, RPT.LINE];
+  if (!l.dels.length) rows.push({ cells: [T('No delivery yet', { margin: [10, 0, 0, 0] }), '', '', '', '', '', ''] });
+  rows[rows.length - 1].pb = 5; rows[rows.length - 1].line = RPT.HAIR;
   return rblock(MW, rows, true);
 }
 function rcolhead(widths, head, rightFrom) {
-  return { table: { widths: widths, body: [head.map((h, i) => L(h, i >= rightFrom[0] && i <= rightFrom[1]))] },
-    layout: { hLineWidth: i => i === 1 ? 1 : 0, hLineColor: () => RPT.INK, vLineWidth: () => 0, paddingLeft: () => 5, paddingRight: () => 5, paddingTop: () => 0, paddingBottom: () => 5 } };
+  return { table: { widths: widths, body: [head.map((h, i) => L(h, i >= rightFrom[0] && i <= rightFrom[1]))] }, layout: rlay(() => 0.75, { paddingTop: () => 4, paddingBottom: () => 3 }) };
 }
-function rmain(colhead, blocks, breakable) {
+/* heading + column names repeat on every page, and always stay with the first rows */
+function rmain(title, colhead, blocks, breakable) {
   const z = () => 0;
-  return { table: { widths: [RPT.W], headerRows: 1, keepWithHeaderRows: 1, dontBreakRows: !breakable, body: [[colhead]].concat(blocks.map(b => [b])) },
+  return { table: { widths: [RPT.W], headerRows: 1, keepWithHeaderRows: 1, dontBreakRows: !breakable, body: [[{ stack: [rh3(title, false, 'All weights in kg'), colhead] }]].concat(blocks.map(b => [b])) },
     layout: { hLineWidth: z, vLineWidth: z, paddingLeft: z, paddingRight: z, paddingTop: z, paddingBottom: z } };
 }
 function rtotal(widths, cells) {
-  return { table: { widths: widths, body: [cells.map((c, i) => c === '' ? '' : (i ? N(c, { bold: true }) : T(c, { bold: true })))] },
-    layout: { hLineWidth: i => i === 0 ? 1 : 0, hLineColor: () => RPT.INK, vLineWidth: () => 0, paddingLeft: () => 5, paddingRight: () => 5, paddingTop: () => 7, paddingBottom: () => 2 }, unbreakable: true };
+  return { table: { widths: widths, body: [cells.map((c, i) => c === '' ? '' : (i ? N(c, { bold: true }) : T(c, { bold: true })))] }, layout: rlay(() => 0.75), unbreakable: true };
 }
-/* size blocks: sizes with pending first (latest ordered first), fully delivered sizes last */
-function rsizeBlocks(ls, heads, lvl, label) {
-  const bs = rby(ls, 'sku'), out = [];
-  Object.keys(bs).sort((a, b) => (rtot(bs[a]).pkg === 0) - (rtot(bs[b]).pkg === 0) || rlast(bs[b]).localeCompare(rlast(bs[a]))).forEach(k => {
-    const v = ropenFirst(bs[k]), tv = rtot(v), pg = rpg(v[0]);
-    const last = tv.pkg ? T('Pending ' + rk2(tv.pkg), { bold: true, color: RPT.NAVY }) : T('Delivered ' + rk2(tv.dkg), { color: RPT.OK });
-    let h = heads.concat([hSec(k, [T((pg ? '1 pc ≈ ' + rk2(pg) + ' g  ·  ' : '') + 'Ordered ' + rk2(tv.okg) + '  ·  '), last], lvl)]);
-    heads = [];
-    v.forEach(l => { out.push(rgroup(l, label(l), h)); h = []; });
+/* headings inside headings. keys = [{ by, name }], outermost first; groups with the newest order come first */
+function rnest(ls, keys, heads, lvl) {
+  const g = rby(ls, keys[0].by), out = [];
+  Array.from(g.keys()).sort((a, b) => rlast(g.get(b)).localeCompare(rlast(g.get(a))) || String(a).localeCompare(String(b), undefined, { numeric: true })).forEach(k => {
+    const v = g.get(k);
+    let h = heads.concat([hSec(keys[0].name(k), rtot(v), lvl)]); heads = [];
+    if (keys.length > 1) out.push(...rnest(v, keys.slice(1), h, lvl + 1));
+    else rnewest(v).forEach(l => { out.push(rgroup(l, h)); h = []; });
   });
   return out;
 }
 
+/* ---- letterhead ---- */
+/* the VA mark, redrawn as lines from the printed letterhead */
+function rlogo(h) {
+  const m = 0.362, y0 = 163, y1 = 1150, k = h / (y1 - y0), W = 52, P = 103.5, p = [];
+  const sil = y => 918 + m * (y - y0);                       /* right edge of the mark */
+  const cut = y => 542 - m * (y - 1060);                     /* where the V strokes stop */
+  for (let i = 0; i < 7; i++) {                              /* \ strokes of the V */
+    const x = 155 + i * P, hit = a => (542 + m * 1060 - a + m * y0) / (2 * m);
+    p.push([[x, y0], [x + W, y0], [cut(hit(x + W)), hit(x + W)], [cut(hit(x)), hit(x)]]);
+  }
+  for (let i = 0; i < 5; i++) {                              /* / strokes of the A */
+    const yb = i ? 857 : y1, xb = i ? 571 + m * (y1 - 857) + i * P : 571;
+    const hit = a => (a + m * yb - 918 + m * y0) / (2 * m);
+    p.push([[xb, yb], [xb + W, yb], [sil(hit(xb + W)), hit(xb + W)], [sil(hit(xb)), hit(xb)]]);
+  }
+  [[665, 895], [757, 967], [858, 1037]].forEach(c => {       /* bent strokes */
+    const x = c[0], t = c[1], w = 38, e = 36, xt = y => x + m * (y1 - y);
+    p.push([[x, y1], [xt(t), t], [sil(t), t], [sil(t + e), t + e], [xt(t + e) + w, t + e], [x + w, y1]]);
+  });
+  p.push([[940, 1114], [sil(1114), 1114], [sil(y1), y1], [940, y1]]);
+  return { width: (sil(y1) - 155) * k, canvas: p.map(a => ({ type: 'polyline', closePath: true, color: RPT.K, lineWidth: 0, points: a.map(q => ({ x: (q[0] - 155) * k, y: (q[1] - y0) * k })) })) };
+}
+function rletter(H) {
+  const ls = a => a.map(t => T(t, { fontSize: 9 }));
+  return [
+    T(H.name, { fontSize: 21, bold: true, alignment: 'center' }),
+    H.line ? T(H.line, { fontSize: 9, bold: true, alignment: 'center', margin: [0, 2, 0, 0] }) : '',
+    { margin: [0, 9, 0, 0], columnGap: 0, columns: [
+      { width: 215, stack: [T(H.addrHead, { fontSize: 9, bold: true })].concat(ls(H.addr)) },
+      { width: '*', stack: [Object.assign(rlogo(50), { margin: [(RPT.W - 2 * 215 - 56.5) / 2, 2, 0, 0] })] },
+      { width: 215, columns: [{ width: '*', text: '' }, { width: 'auto', stack: [T('Contact :', { fontSize: 9, bold: true })].concat(ls(H.contact)) }] }] },
+    { canvas: [{ type: 'line', x1: 0, y1: 0, x2: RPT.W, y2: 0, lineWidth: 1.25, lineColor: RPT.K }], margin: [0, 8, 0, 10] }];
+}
+
 /* ---- the document frame ---- */
 function rdoc(title, R, left, right, body) {
-  const content = [
-    { columns: [T('Vakharia Aluminium', { fontSize: 17, bold: true, color: RPT.NAVY, width: '*' }),
-      { width: 'auto', stack: [T(title, { fontSize: 12, bold: true, alignment: 'right' }), T('Printed ' + R.printedAt + ' by ' + R.printedBy, { fontSize: 8.5, color: RPT.MUT, alignment: 'right' })] }] },
-    { canvas: [{ type: 'line', x1: 0, y1: 0, x2: RPT.W, y2: 0, lineWidth: 2, lineColor: RPT.NAVY }], margin: [0, 6, 0, 12] },
-    { columns: [{ width: RPT.W * 0.6, stack: left }, { width: '*', text: '' },
-      { width: 'auto', fontSize: 8.5, table: { body: right.map(kv => [T(kv[0], { color: RPT.MUT }), T(kv[1])]) },
-        layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: i => i ? 10 : 0, paddingRight: () => 0, paddingTop: () => 1, paddingBottom: () => 1 } }] }
-  ].concat(body);
+  const H = R.letter;
+  const content = rletter(H).concat([
+    { columns: [T(title, { fontSize: 14, bold: true, width: '*' }), T('Printed ' + R.printedAt + ' by ' + R.printedBy, { width: 'auto', fontSize: 8.5, margin: [0, 5, 0, 0] })], margin: [0, 0, 0, 7] },
+    { columns: [{ width: RPT.W * 0.62, stack: left }, { width: '*', text: '' },
+      { width: 'auto', table: { body: right.map(kv => [T(kv[0]), T(kv[1], { bold: true })]) },
+        layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: i => i ? 8 : 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 2 } }] }
+  ]).concat(body);
   return {
-    pageSize: 'A4', pageMargins: [40, 40, 40, 46], content: content,
-    info: { title: title, author: 'Vakharia Aluminium' },
-    defaultStyle: { fontSize: 9, color: RPT.INK, lineHeight: 1.12 },
-    footer: (cur, count) => ({ margin: [40, 16, 40, 0], columns: [T('Vakharia Aluminium  ·  Orders & Deliveries', { fontSize: 7.5, color: '#9ca3af' }), T('Page ' + cur + ' of ' + count, { fontSize: 7.5, color: '#9ca3af', alignment: 'right' })] }),
-    pageBreakBefore: (node, following) => node.headlineLevel === 1 && following.length === 0
+    pageSize: 'A4', pageMargins: [40, 34, 40, 44], content: content,
+    info: { title: title, author: H.name },
+    defaultStyle: { font: 'Arial', fontSize: 9, color: RPT.K, lineHeight: 1.1 },
+    footer: (cur, count) => ({ margin: [40, 14, 40, 0], columns: [T(H.name, { fontSize: 8 }), T(title, { fontSize: 8, alignment: 'center' }), T('Page ' + cur + ' of ' + count, { fontSize: 8, alignment: 'right' })] })
   };
 }
-function rleftClient(name, c) {
+function rleft(big, small) { return [T(big, { fontSize: 11, bold: true }), T(small || '', { margin: [0, 2, 0, 0] })]; }
+function rclientLine(c) {
   c = c || {};
   const terms = c.terms ? 'Payment ' + c.terms + (/^\d+$/.test(c.terms) ? ' days' : '') : '';
-  return [L('Client'), T(name, { fontSize: 11, bold: true, margin: [0, 2, 0, 1] }), T([c.code, c.city, c.gstin ? 'GSTIN ' + c.gstin : '', terms].filter(Boolean).join('  ·  '), { fontSize: 8.5, color: RPT.MUT })];
+  return [c.code, c.city, c.gstin ? 'GSTIN ' + c.gstin : '', terms].filter(Boolean).join(' · ');
 }
 function rperiod(f) { return f.from || f.to ? (f.from ? rfd(f.from) : 'Start') + ' to ' + (f.to ? rfd(f.to) : 'today') : 'All time'; }
-function rempty(R) { return T('Nothing found for this choice.', { color: RPT.MUT, margin: [0, 10, 0, 0] }); }
+function rprods(p) { return p ? p + (p === 'Patti' ? '' : 's') : 'All products'; }
 
 /* ---- the six reports ---- */
 function buildReport(type, R, f) {
-  const ls = R.lines, t = rtot(ls), P = ['Period', rperiod(f)];
-  const sumOrders = last => rsum([['Ordered', rk2(t.okg), 'kg'], ['Delivered', rk2(t.dkg), 'kg'], ['Pending', rk2(t.pkg), 'kg', RPT.NAVY], last]);
-  const colhead = rcolhead(MW, MHEAD, [2, 4]);
-  let mark = -1;
-  const mainStart = title => { const h = rh3(title, false, 'All weights in kg'); mark = body.length + 1; return [h]; };
-  const totalRow = () => { const tr = rtotal(MW, ['Total', '', rk2(t.okg), rk2(t.dkg), rk2(t.pkg), '', '']); const blocks = body.splice(mark); body.push(rmain(colhead, blocks.concat([tr]))); return []; };
-  const openDone = () => [ls.filter(l => l.pend > 0), ls.filter(l => l.pend === 0)];
-  let left, right, body = [], name;
+  const ls = R.lines, t = rtot(ls), P = ['Period', rperiod(f)], body = [];
+  const byNum = (a, b) => Number(a) - Number(b);
+  const cut = (a, n) => { const g = rby(ls, a); return Array.from(g.keys()).sort(n).map(k => [k, g.get(k), rtot(g.get(k))]); };
+  const pendFirst = g => g.sort((a, b) => b[2].pkg - a[2].pkg || String(a[0]).localeCompare(String(b[0])));
+  const finish = (left, right, name) => { if (!(type === 'register' ? R.register : ls).length) body.push(T('Nothing found for this choice.')); return { dd: rdoc(RTITLE[type], R, left, right, body), name: name }; };
+  const ordSum = last => rsum([['Ordered', rk2(t.okg), 'kg'], ['Delivered', rk2(t.dkg), 'kg'], ['Pending', rk2(t.pkg), 'kg'], last]);
+  const SW = rpct([36, 16, 16, 16, 16]);
+  const thkTable = first => [rsmallT('By thickness', first, ['Thickness', 'Ordered', 'Delivered', 'Pending', 'Pending pcs'],
+    cut(rth, byNum).map(g => [g[0] + ' mm', rk2(g[2].okg), rk2(g[2].dkg), rk2(g[2].pkg), rint(g[2].pcs)]), ['Total', rk2(t.okg), rk2(t.dkg), rk2(t.pkg), rint(t.pcs)], SW)];
+  /* the one-client format, used by every statement: open and part delivered on top, completed at the end */
+  const statement = (title, keys) => {
+    const blocks = [], op = ls.filter(l => l.pend > 0), done = ls.filter(l => l.pend === 0);
+    if (op.length) blocks.push(...rnest(op, keys, [hBand('Open and part delivered', op.length)], 1));
+    if (done.length) blocks.push(...rnest(done, keys, [hBand('Completed', done.length)], 1));
+    blocks.push(rtotal(MW, ['Total', '', rk2(t.okg), rk2(t.dkg), rk2(t.pkg), '', '']));
+    body.push(rmain(title, rcolhead(MW, MHEAD, [2, 4]), blocks));
+  };
+  const K_T = { by: rth, name: rthName }, K_C = { by: 'client', name: k => k };
 
   if (type === 'client') {
-    name = f.clients[0]; left = rleftClient(name, R.clients[name]); right = [P, ['Sizes', 'All']];
-    body.push(sumOrders(['Pending value', rinr(t.pval)]));
-    if (!ls.length) body.push(rempty()); else {
-      const bs = rby(ls, 'sku');
-      body.push(rh3('By size', true), rsmall(['Size', 'Ordered', 'Delivered', 'Pending', 'Pending pcs'],
-        Object.keys(bs).sort((a, b) => rtot(bs[b]).pkg - rtot(bs[a]).pkg).map(k => { const v = rtot(bs[k]); return [T(k, { bold: true }), rk2(v.okg), rk2(v.dkg), N(rk2(v.pkg), { bold: true }), rint(v.pcs)]; }),
-        null, rpct([36, 16, 16, 16, 16])));
-      const [op, done] = openDone();
-      body.push(...mainStart('Orders by size'));
-      if (op.length) body.push(...rsizeBlocks(op, [hBand('Open and part delivered', op.length)], 1, l => l.lid));
-      if (done.length) body.push(...rsizeBlocks(done, [hBand('Completed', done.length)], 1, l => l.lid));
-      body.push(...totalRow());
-    }
-  } else if (type === 'clients') {
-    const bc = rby(ls, 'client'), names = f.clients && f.clients.length ? f.clients : Object.keys(bc).sort();
-    name = names.length === 1 ? names[0] : names.length + ' clients';
-    left = [L('Clients'), T(names.length + ' client' + (names.length === 1 ? '' : 's'), { fontSize: 11, bold: true, margin: [0, 2, 0, 1] }),
-      T(f.clients && f.clients.length ? names.join(', ') : 'All clients with orders in the period', { fontSize: 8.5, color: RPT.MUT })];
-    right = [P, ['Sizes', 'All']];
-    body.push(sumOrders(['Pending value', rinr(t.pval)]));
-    if (!ls.length) body.push(rempty()); else {
-      const orders = v => new Set(v.map(l => l.no)).size;
-      body.push(rh3('By client', true), rsmall(['Client', 'Orders', 'Ordered', 'Delivered', 'Pending', 'Pending value'],
-        Object.keys(bc).sort((a, b) => rtot(bc[b]).pkg - rtot(bc[a]).pkg).map(k => { const v = rtot(bc[k]); return [T(k, { bold: true }), String(orders(bc[k])), rk2(v.okg), rk2(v.dkg), N(rk2(v.pkg), { bold: true }), rinr(v.pval)]; }),
-        ['Total', String(orders(ls)), rk2(t.okg), rk2(t.dkg), rk2(t.pkg), rinr(t.pval)], rpct([32, 10, 14, 14, 14, 16])));
-      const [op, done] = openDone();
-      body.push(...mainStart('Orders by client'));
-      [[op, 'Open and part delivered'], [done, 'Completed']].forEach(([part, title]) => {
-        if (!part.length) return;
-        let band = [hBand(title, part.length)];
-        const pc = rby(part, 'client');
-        Object.keys(pc).sort((a, b) => title === 'Completed' ? a.localeCompare(b) : rtot(pc[b]).pkg - rtot(pc[a]).pkg).forEach(k => {
-          const tv = rtot(pc[k]);
-          const sub = tv.pkg ? [T('Pending ' + rk2(tv.pkg), { bold: true, color: RPT.NAVY })] : [T('Delivered ' + rk2(tv.dkg), { color: RPT.OK })];
-          body.push(...rsizeBlocks(pc[k], band.concat([hSec(k, sub, 1)]), 2, l => l.lid));
-          band = [];
-        });
-      });
-      body.push(...totalRow());
-    }
-  } else if (type === 'size') {
-    name = f.skus[0];
-    left = [L('Size'), T(name, { fontSize: 11, bold: true, margin: [0, 2, 0, 1] }), T(ls.length ? rsizeDesc(ls[0]) : '', { fontSize: 8.5, color: RPT.MUT })];
-    right = [P, ['Clients', 'All']];
-    body.push(sumOrders(['Pending pieces', rint(t.pcs), 'pcs']));
-    if (!ls.length) body.push(rempty()); else {
-      const bc = rby(ls, 'client');
-      body.push(rh3('By client', true), rsmall(['Client', 'Ordered', 'Delivered', 'Pending', 'Pending pcs'],
-        Object.keys(bc).sort((a, b) => rtot(bc[b]).pkg - rtot(bc[a]).pkg).map(k => { const v = rtot(bc[k]); return [T(k, { bold: true }), rk2(v.okg), rk2(v.dkg), N(rk2(v.pkg), { bold: true }), rint(v.pcs)]; }),
-        null, rpct([36, 16, 16, 16, 16])));
-      body.push(...mainStart('Every order of this size'));
-      ropenFirst(ls).forEach(l => body.push(rgroup(l, l.client, [], true)));
-      body.push(...totalRow());
-    }
-  } else if (type === 'sizes') {
-    const bs = rby(ls, 'sku'), keys = Object.keys(bs);
-    const what = f.skus && f.skus.length ? keys.length + ' sizes' : (f.product ? 'All ' + f.product.toLowerCase() + (f.product === 'Patti' ? '' : 's') : 'All sizes');
-    name = what;
-    left = [L('Sizes'), T(what + (f.skus && f.skus.length ? '' : '  ·  ' + keys.length + ' sizes'), { fontSize: 11, bold: true, margin: [0, 2, 0, 1] }),
-      T(f.skus && f.skus.length ? f.skus.join(', ') : 'Every size ordered in the period', { fontSize: 8.5, color: RPT.MUT })];
-    right = [P, ['Clients', 'All']].concat(f.product ? [['Product', f.product]] : []);
-    body.push(sumOrders(['Pending pieces', rint(t.pcs), 'pcs']));
-    if (!ls.length) body.push(rempty()); else {
-      const order = keys.sort((a, b) => (rtot(bs[a]).pkg === 0) - (rtot(bs[b]).pkg === 0) || rtot(bs[b]).pkg - rtot(bs[a]).pkg || rlast(bs[b]).localeCompare(rlast(bs[a])));
-      body.push(rh3('By size', true), rsmall(['Size', 'Clients', 'Ordered', 'Delivered', 'Pending', 'Pending pcs'],
-        order.map(k => { const v = rtot(bs[k]); return [T(k, { bold: true }), String(new Set(bs[k].map(l => l.client)).size), rk2(v.okg), rk2(v.dkg), N(rk2(v.pkg), { bold: true }), rint(v.pcs)]; }),
-        ['Total', '', rk2(t.okg), rk2(t.dkg), rk2(t.pkg), rint(t.pcs)], rpct([30, 10, 15, 15, 15, 15])));
-      body.push(...mainStart('Orders by size'));
-      order.forEach(k => {
-        const v = ropenFirst(bs[k]), tv = rtot(v), pg = rpg(v[0]);
-        const last = tv.pkg ? T('Pending ' + rk2(tv.pkg), { bold: true, color: RPT.NAVY }) : T('Delivered ' + rk2(tv.dkg), { color: RPT.OK });
-        let h = [hSec(k, [T(pg ? '1 pc ≈ ' + rk2(pg) + ' g  ·  ' : ''), last], 1)];
-        v.forEach(l => { body.push(rgroup(l, l.client, h, true)); h = []; });
-      });
-      body.push(...totalRow());
-    }
-  } else if (type === 'pending') {
-    name = 'as on ' + rfd(R.today);
-    left = [L('Report'), T('Everything still to deliver', { fontSize: 11, bold: true, margin: [0, 2, 0, 1] }), T('Open and part-delivered sizes as on ' + rfd(R.today) + ', overdue first', { fontSize: 8.5, color: RPT.MUT })];
-    right = [['As on', rfd(R.today)], ['Clients', f.clients && f.clients.length ? f.clients.join(', ') : 'All'], ['Sizes', 'All']];
-    body.push(rsum([['Pending', rk2(t.pkg), 'kg', RPT.NAVY], ['Overdue', rk2(t.over), 'kg', RPT.LATE], ['Pending value', rinr(t.pval)], ['Open sizes', String(ls.length), 'lines']]));
-    if (!ls.length) body.push(rempty()); else {
-      const bc = rby(ls, 'client');
-      const order = Object.keys(bc).sort((a, b) => rtot(bc[b]).over - rtot(bc[a]).over || rtot(bc[b]).pkg - rtot(bc[a]).pkg);
-      body.push(rh3('By client', true), rsmall(['Client', 'Pending', 'Overdue', 'Pending value', 'Oldest order'],
-        order.map(k => { const v = rtot(bc[k]); return [T(k, { bold: true }), rk2(v.pkg), v.over ? N(rk2(v.over), { color: RPT.LATE }) : '-', rinr(v.pval), rfd(bc[k].reduce((m, l) => !m || l.date < m ? l.date : m, ''))]; }),
-        ['Total', rk2(t.pkg), rk2(t.over), rinr(t.pval), ''], rpct([34, 16, 16, 18, 16])));
-      const PW = rpct([30, 12, 12, 11, 12, 12, 11]);
-      const ch = rcolhead(PW, ['Size · order', 'Order date', 'Promised', 'Ordered', 'Delivered', 'Pending', 'Late'], [3, 5]);
-      body.push(rh3('Pending sizes by client', false, 'All weights in kg'));
-      const pm = body.length;
-      order.forEach(k => {
-        const v = bc[k].slice().sort((a, b) => b.late - a.late || a.date.localeCompare(b.date)), tv = rtot(v);
-        const sub = [T('Pending ' + rk2(tv.pkg), { bold: true, color: RPT.NAVY })].concat(tv.over ? [T('  ·  overdue ' + rk2(tv.over), { color: RPT.LATE })] : []);
-        let h = [hSec(k, sub, 1)];
-        v.forEach(l => {
-          const row = { cells: [{ stack: [T(l.sku, { bold: true }), T(l.lid + '  ·  ' + rsub(l), { fontSize: 8, color: RPT.MUT })] }, T(rfd(l.date)), T(rfd(l.prom) || '-'),
-            N(rk2(l.kg)), N(rk2(l.dl)), N(rk2(l.pend), { bold: true }), l.late ? T(l.late + ' days', { color: RPT.LATE }) : T('on time', { color: RPT.MUT })], pt: 7, pb: 7, line: [0.75, RPT.LINE] };
-          body.push(rblock(PW, h.concat([row]), true)); h = [];
-        });
-      });
-      body.push(rmain(ch, body.splice(pm).concat([rtotal(PW, ['Total', '', '', rk2(t.okg), rk2(t.dkg), rk2(t.pkg), ''])])));
-      return { dd: rdoc(RTITLE[type], R, left, right, body), name: name };
-    }
-  } else if (type === 'register') {
-    const ds = R.register, kg = ds.reduce((a, d) => a + d.kg, 0);
-    const pcsOf = d => d.pcs !== '' && d.pcs !== undefined ? Number(d.pcs) : rpcs(d.kg, rpg(d));
-    const chal = new Set(ds.map(d => d.challan)).size, pcs = ds.reduce((a, d) => a + pcsOf(d), 0);
-    name = rperiod(f);
-    left = [L('Report'), T('Delivery register', { fontSize: 11, bold: true, margin: [0, 2, 0, 1] }), T('Every challan sent in the period, by date', { fontSize: 8.5, color: RPT.MUT })];
-    right = [P, ['Clients', f.clients && f.clients.length ? f.clients.join(', ') : 'All']];
-    body.push(rsum([['Delivered', rk2(kg), 'kg', RPT.NAVY], ['Challans', String(chal)], ['Clients', String(new Set(ds.map(d => d.client)).size)], ['Pieces', rint(pcs), 'pcs']]));
-    if (!ds.length) body.push(rempty()); else {
-      const bc = rby(ds, 'client');
-      body.push(rh3('By client', true), rsmall(['Client', 'Challans', 'Delivered'],
-        Object.keys(bc).sort((a, b) => bc[b].reduce((s, d) => s + d.kg, 0) - bc[a].reduce((s, d) => s + d.kg, 0)).map(k => [T(k, { bold: true }), String(new Set(bc[k].map(d => d.challan)).size), rk2(bc[k].reduce((s, d) => s + d.kg, 0))]),
-        ['Total', String(chal), rk2(kg)], rpct([50, 20, 30])));
-      const RW = rpct([10, 26, 18, 12, 9, 15, 10]);
-      const ch = rcolhead(RW, ['Challan', 'Client', 'Size · against', 'Delivered', 'Pcs', 'Vehicle', 'By'], [3, 4]);
-      body.push(rh3('Challans', false, 'All weights in kg'));
-      const rm = body.length;
-      const bd = rby(ds, 'date');
-      Object.keys(bd).sort().forEach(day => {
-        const v = bd[day], fill = '#f3f4f6';
-        const rows = [{ cells: [T(rfd(day), { colSpan: 3, bold: true }), {}, {}, N(rk2(v.reduce((s, d) => s + d.kg, 0)), { bold: true }), { text: '', colSpan: 3 }, {}, {}], fill: fill, pt: 5, pb: 5 }];
-        v.forEach(d => rows.push({ cells: [T(d.challan), T(d.client), { stack: [T(d.sku), T(d.lid, { fontSize: 8, color: RPT.MUT })] }, N(rk2(d.kg)), N(rint(pcsOf(d))), T(d.vehicle, { noWrap: true }), T(d.by)], pt: 5, pb: 5, line: [0.75, RPT.LINE] }));
-        const blk = rblock(RW, rows, v.length < 25);
-        blk.table.headerRows = 1; blk.table.keepWithHeaderRows = 1;
-        body.push(blk);
-      });
-      body.push(rmain(ch, body.splice(rm).concat([rtotal(RW, ['Total', '', '', rk2(kg), rint(pcs), '', ''])]), true));
-      return { dd: rdoc(RTITLE[type], R, left, right, body), name: name };
-    }
+    const name = f.clients[0];
+    body.push(ordSum(['Pending value', rinr(t.pval)]));
+    if (ls.length) { body.push(...thkTable(true)); statement('Orders by thickness', [K_T]); }
+    return finish(rleft(name, rclientLine(R.clients[name])), [P], name);
   }
-  return { dd: rdoc(RTITLE[type], R, left, right, body), name: name };
+  if (type === 'clients') {
+    const picked = f.clients && f.clients.length ? f.clients : null, n = picked ? picked.length : rby(ls, 'client').size;
+    const name = n === 1 && picked ? picked[0] : n + ' client' + (n === 1 ? '' : 's');
+    body.push(ordSum(['Pending value', rinr(t.pval)]));
+    if (ls.length) {
+      const orders = v => String(new Set(v.map(l => l.no)).size);
+      body.push(rsmallT('By client', true, ['Client', 'Orders', 'Ordered', 'Delivered', 'Pending', 'Pending value'],
+        pendFirst(cut('client')).map(g => [g[0], orders(g[1]), rk2(g[2].okg), rk2(g[2].dkg), rk2(g[2].pkg), rinr(g[2].pval)]),
+        ['Total', orders(ls), rk2(t.okg), rk2(t.dkg), rk2(t.pkg), rinr(t.pval)], rpct([32, 9, 14, 14, 14, 17])));
+      body.push(...thkTable(false));
+      statement('Orders by client and thickness', [K_C, K_T]);
+    }
+    return finish(rleft(name, picked ? picked.join(', ') : 'All clients with orders in the period'), [P], name);
+  }
+  if (type === 'thick' || type === 'thicks') {
+    const one = type === 'thick', n = rby(ls, rth).size, some = !one && f.thks && f.thks.length;
+    const name = one ? f.thks[0] + ' mm' + (f.product ? ' ' + rprods(f.product).toLowerCase() : '') : some ? n + ' thickness' + (n === 1 ? '' : 'es') : (f.product ? 'All ' + rprods(f.product).toLowerCase() : 'All thicknesses');
+    body.push(ordSum(['Pending pieces', rint(t.pcs), 'pcs']));
+    if (ls.length) {
+      if (one) {
+        body.push(rsmallT('By size', true, ['Size', 'Ordered', 'Delivered', 'Pending', 'Pending pcs'],
+          pendFirst(cut(rsize)).map(g => [g[0], rk2(g[2].okg), rk2(g[2].dkg), rk2(g[2].pkg), rint(g[2].pcs)]), ['Total', rk2(t.okg), rk2(t.dkg), rk2(t.pkg), rint(t.pcs)], SW));
+      } else body.push(...thkTable(true));
+      body.push(rsmallT('By client', false, ['Client', 'Ordered', 'Delivered', 'Pending', 'Pending pcs'],
+        pendFirst(cut('client')).map(g => [g[0], rk2(g[2].okg), rk2(g[2].dkg), rk2(g[2].pkg), rint(g[2].pcs)]), ['Total', rk2(t.okg), rk2(t.dkg), rk2(t.pkg), rint(t.pcs)], SW));
+      if (one) statement('Orders by client', [K_C]); else statement('Orders by thickness and client', [K_T, K_C]);
+    }
+    return finish(rleft(one ? rthName(f.thks[0]) : name.charAt(0).toUpperCase() + name.slice(1), some ? f.thks.map(v => v + ' mm').join(', ') : one ? 'Every order of this thickness, all clients' : 'Every thickness ordered in the period'),
+      [P, ['Product', f.product ? rprods(f.product) : 'All']], name);
+  }
+  if (type === 'pending') {
+    const name = 'as on ' + rfd(R.today), PW = rpct([34, 11, 11, 11.5, 11.5, 11.5, 9.5]);
+    body.push(rsum([['Pending', rk2(t.pkg), 'kg'], ['Overdue', rk2(t.over), 'kg'], ['Pending value', rinr(t.pval)], ['Order lines open', String(ls.length)]]));
+    if (ls.length) {
+      const cs = cut('client').sort((a, b) => b[2].over - a[2].over || b[2].pkg - a[2].pkg);
+      body.push(rsmallT('By client', true, ['Client', 'Pending', 'Overdue', 'Pending value', 'Oldest order'],
+        cs.map(g => [g[0], rk2(g[2].pkg), g[2].over ? rk2(g[2].over) : '-', rinr(g[2].pval), rfd(g[1].reduce((m, l) => !m || l.date < m ? l.date : m, ''))]),
+        ['Total', rk2(t.pkg), rk2(t.over), rinr(t.pval), ''], SW));
+      body.push(rsmallT('By thickness', false, ['Thickness', 'Pending', 'Overdue', 'Pending value', 'Pending pcs'],
+        cut(rth, byNum).map(g => [g[0] + ' mm', rk2(g[2].pkg), g[2].over ? rk2(g[2].over) : '-', rinr(g[2].pval), rint(g[2].pcs)]), ['Total', rk2(t.pkg), rk2(t.over), rinr(t.pval), rint(t.pcs)], SW));
+      const blocks = [];
+      cs.forEach(c => {
+        let h = [hSec(c[0], c[2], 1, c[2].over ? 'Overdue ' + rk2(c[2].over) : '')];
+        const g = rby(c[1], rth), worst = v => v.reduce((m, l) => Math.max(m, l.late || 0), 0);
+        Array.from(g.keys()).sort((a, b) => worst(g.get(b)) - worst(g.get(a)) || byNum(a, b)).forEach(k => {
+          h.push(hSec(rthName(k), rtot(g.get(k)), 2));
+          g.get(k).slice().sort((a, b) => b.late - a.late || a.date.localeCompare(b.date)).forEach(l => {
+            blocks.push(rblock(PW, h.concat([{ cells: [rwhat(l), T(rfd(l.date), { noWrap: true }), T(rfd(l.prom) || '-', { noWrap: true }), N(rk2(l.kg)), N(rk2(l.dl)), N(rk2(l.pend), { bold: true }),
+              l.late ? T(l.late + (l.late === 1 ? ' day' : ' days'), { bold: true, noWrap: true }) : T('On time', { noWrap: true })], pt: 5, pb: 5, line: RPT.HAIR }]), true));
+            h = [];
+          });
+        });
+      });
+      blocks.push(rtotal(PW, ['Total', '', '', rk2(t.okg), rk2(t.dkg), rk2(t.pkg), '']));
+      body.push(rmain('Pending by client and thickness', rcolhead(PW, ['Particulars', 'Order date', 'Promised', 'Ordered', 'Delivered', 'Pending', 'Late'], [3, 5]), blocks));
+    }
+    return finish(rleft('Everything still to deliver', 'Overdue clients first'), [['As on', rfd(R.today)], ['Clients', f.clients && f.clients.length ? f.clients.join(', ') : 'All']], name);
+  }
+  /* register */
+  const ds = R.register, sumKg = v => v.reduce((a, d) => a + d.kg, 0), chal = v => String(new Set(v.map(d => d.challan)).size);
+  const pcsOf = d => d.pcs !== '' && d.pcs !== undefined ? Number(d.pcs) : rpcs(d.kg, rpg(d)), kg = sumKg(ds), pcs = ds.reduce((a, d) => a + pcsOf(d), 0);
+  body.push(rsum([['Delivered', rk2(kg), 'kg'], ['Challans', chal(ds)], ['Clients', String(rby(ds, 'client').size)], ['Pieces', rint(pcs), 'pcs']]));
+  if (ds.length) {
+    const DW = rpct([50, 20, 30]), bc = rby(ds, 'client'), bt = rby(ds, rth);
+    body.push(rsmallT('By client', true, ['Client', 'Challans', 'Delivered'], Array.from(bc.keys()).sort((a, b) => sumKg(bc.get(b)) - sumKg(bc.get(a))).map(k => [k, chal(bc.get(k)), rk2(sumKg(bc.get(k)))]), ['Total', chal(ds), rk2(kg)], DW));
+    body.push(rsmallT('By thickness', false, ['Thickness', 'Challans', 'Delivered'], Array.from(bt.keys()).sort(byNum).map(k => [k + ' mm', chal(bt.get(k)), rk2(sumKg(bt.get(k)))]), ['Total', chal(ds), rk2(kg)], DW));
+    const RW = rpct([11, 20, 9, 18, 11, 8, 14, 9]), blocks = [], bd = rby(ds, 'date');
+    Array.from(bd.keys()).sort().forEach(day => {
+      const v = bd.get(day);
+      const rows = [{ cells: [T(rfd(day), { colSpan: 4, bold: true, fontSize: 9.5 }), {}, {}, {}, N(rk2(sumKg(v)), { bold: true }), { text: '', colSpan: 3 }, {}, {}], pt: 9, pb: 3, line: 0.75 }];
+      v.forEach(d => rows.push({ cells: [T(d.challan, { noWrap: true }), T(d.client), T(rth(d) + ' mm', { bold: true, noWrap: true }), { stack: [T(rsize(d)), T(d.lid, { fontSize: 8.5 })] }, N(rk2(d.kg)), N(rint(pcsOf(d))), T(d.vehicle, { noWrap: true }), T(d.by)], pt: 4, pb: 4, line: RPT.HAIR }));
+      const blk = rblock(RW, rows, v.length < 20); blk.table.headerRows = 1; blk.table.keepWithHeaderRows = 1; blocks.push(blk);
+    });
+    blocks.push(rtotal(RW, ['Total', '', '', '', rk2(kg), rint(pcs), '', '']));
+    body.push(rmain('Challans by date', rcolhead(RW, ['Challan', 'Client', 'Thick', 'Size and order', 'Delivered', 'Pcs', 'Vehicle', 'By'], [4, 5]), blocks, true));
+  }
+  return finish(rleft('Every challan sent in the period', 'In date order'), [P, ['Clients', f.clients && f.clients.length ? f.clients.join(', ') : 'All']], rperiod(f));
 }
 function reportFileName(type, name, R) {
   return (RTITLE[type] + ' - ' + name + ' - ' + R.printedAt.slice(0, 10)).replace(/[\\/:*?"<>|]+/g, '-') + '.pdf';
@@ -1187,13 +1184,20 @@ function reportFileName(type, name, R) {
 /* ---------------- reports screen ---------------- */
 const PDFMAKE = 'https://cdn.jsdelivr.net/npm/pdfmake@0.2.23/build/';
 function loadJs(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Could not load the PDF maker. Check the internet and try again.')); document.head.appendChild(s); }); }
-function loadPdfMake() { return window.pdfMake && window.pdfMake.vfs ? Promise.resolve() : loadJs(PDFMAKE + 'pdfmake.min.js').then(() => loadJs(PDFMAKE + 'vfs_fonts.js')); }
+const RFONTS = 'https://kartikay9801.github.io/factory-orders/report-fonts.js'; /* Arimo = the open twin of Arial, has the rupee sign */
+function loadPdfMake() {
+  if (window.pdfMake && window.pdfMake.fonts) return Promise.resolve();
+  return Promise.all([window.pdfMake || loadJs(PDFMAKE + 'pdfmake.min.js'), window.FO_FONTS || loadJs(RFONTS)]).then(() => {
+    pdfMake.vfs = { 'r.ttf': FO_FONTS.normal, 'b.ttf': FO_FONTS.bold };
+    pdfMake.fonts = { Arial: { normal: 'r.ttf', bold: 'b.ttf', italics: 'r.ttf', bolditalics: 'b.ttf' } };
+  });
+}
 function fyStart() { const d = new Date(), y = d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1; return y + '-04-01'; }
-function newRep() { return { type: 'client', client: '', clients: [], sku: '', product: '', skus: [], from: fyStart(), to: today(), per: 'fy', q: '' }; }
+function newRep() { return { type: 'client', client: '', clients: [], thk: '', product: '', thks: [], from: fyStart(), to: today(), per: 'fy', q: '' }; }
 function setRep(k, v) {
   const r = S.rep; r[k] = v;
   if (k === 'type') { r.q = ''; if (v === 'register' && r.per === 'fy') setPer('month', true); }
-  if (k === 'product') r.skus = [];
+  if (k === 'product') { r.thks = []; r.thk = ''; }
   render();
 }
 function setPer(p, quiet) {
@@ -1204,12 +1208,12 @@ function setPer(p, quiet) {
 }
 function togRep(key, v, on) { const a = S.rep[key], i = a.indexOf(v); if (on && i === -1) a.push(v); if (!on && i !== -1) a.splice(i, 1); const c = document.getElementById('ckn-' + key); if (c) c.textContent = a.length ? a.length + ' ticked' : 'None ticked = all'; }
 function allRep(key, list) { S.rep[key] = list.slice(); render(); }
-function checklist(label, key, list, note) {
+function checklist(label, key, list, note, unit) {
   const r = S.rep, q = (r.q || '').toLowerCase();
   const shown = list.filter(v => !q || v.toLowerCase().indexOf(q) !== -1);
   return f(label, `<div class="ckbar"><input class="search" placeholder="Search" value="${esc(r.q)}" oninput="S.rep.q=this.value;filterCk(this)">
       <button class="btn sm" onclick="allRep('${key}', ${esc(JSON.stringify(list))})">Tick all</button><button class="btn sm ghost" onclick="allRep('${key}', [])">Clear</button></div>
-    <div class="cklist">${shown.map(v => `<label class="ck" data-n="${esc(v.toLowerCase())}"><input type="checkbox" data-v="${esc(v)}" ${r[key].indexOf(v) !== -1 ? 'checked' : ''} onchange="togRep('${key}', this.dataset.v, this.checked)"><span>${esc(v)}</span></label>`).join('') || '<div class="muted" style="padding:10px">Nothing to pick.</div>'}</div>
+    <div class="cklist">${shown.map(v => `<label class="ck" data-n="${esc(v.toLowerCase())}"><input type="checkbox" data-v="${esc(v)}" ${r[key].indexOf(v) !== -1 ? 'checked' : ''} onchange="togRep('${key}', this.dataset.v, this.checked)"><span>${esc(v)}${unit || ''}</span></label>`).join('') || '<div class="muted" style="padding:10px">Nothing to pick.</div>'}</div>
     <div class="muted" style="font-size:12.5px;margin-top:6px"><span id="ckn-${key}">${r[key].length ? r[key].length + ' ticked' : 'None ticked = all'}</span>${note ? ' · ' + esc(note) : ''}</div>`, 'full');
 }
 function filterCk(inp) { const q = inp.value.toLowerCase(); inp.closest('.f').querySelectorAll('.ck').forEach(c => c.style.display = !q || c.dataset.n.indexOf(q) !== -1 ? '' : 'none'); }
@@ -1217,14 +1221,13 @@ function viewReport() {
   if (!S.rep) S.rep = newRep();
   const r = S.rep, d = S.data;
   const names = d.clients.map(c => c.name).sort((a, b) => a.localeCompare(b));
-  const skus = d.allSkus || [];
-  const byProd = p => skus.filter(s => !p || s.product === p).map(s => s.sku);
+  const thks = p => Array.from(new Set((d.allSkus || []).filter(s => s.thk && (!p || s.product === p)).map(s => s.thk))).sort((a, b) => a - b);
+  const prodSeg = () => f('Product', `<div class="seg">${[['', 'All'], ['Circle', 'Circles'], ['Slug', 'Slugs'], ['Patti', 'Patti']].map(p => `<button class="${r.product === p[0] ? 'on' : ''}" onclick="setRep('product','${p[0]}')">${p[1]}</button>`).join('')}</div>`, 'span2');
   let fl = '';
   if (r.type === 'client') fl += f('Client', `<select data-k="rep.client">${opts(names, r.client, 'Pick client...')}</select>`, 'span2', 1);
   if (r.type === 'clients') fl += checklist('Clients', 'clients', names, '');
-  if (r.type === 'size') fl += f('Size', `<select data-k="rep.sku"><option value="">Pick size...</option>${['Circle', 'Slug', 'Patti'].map(p => byProd(p).length ? `<optgroup label="${p}">${byProd(p).map(s => `<option ${s === r.sku ? 'selected' : ''}>${esc(s)}</option>`).join('')}</optgroup>` : '').join('')}</select>`, 'span2', 1);
-  if (r.type === 'sizes') fl += f('Product', `<div class="seg">${[['', 'All'], ['Circle', 'Circles'], ['Slug', 'Slugs'], ['Patti', 'Patti']].map(p => `<button class="${r.product === p[0] ? 'on' : ''}" onclick="setRep('product','${p[0]}')">${p[1]}</button>`).join('')}</div>`, 'span2')
-    + checklist('Sizes', 'skus', byProd(r.product), 'or tick only the sizes you want');
+  if (r.type === 'thick') fl += prodSeg() + f('Thickness', `<select data-k="rep.thk"><option value="">Pick thickness...</option>${thks(r.product).map(v => `<option value="${esc(v)}" ${v === r.thk ? 'selected' : ''}>${esc(v)} mm</option>`).join('')}</select>`, 'span2', 1);
+  if (r.type === 'thicks') fl += prodSeg() + checklist('Thicknesses', 'thks', thks(r.product), 'or tick only the ones you want', ' mm');
   if (r.type === 'pending' || r.type === 'register') fl += f('Client', `<select data-k="rep.client"><option value="">All clients</option>${opts(names, r.client)}</select>`, 'span2');
   if (r.type !== 'pending') fl += f(r.type === 'register' ? 'Challans dated' : 'Orders dated', `<div class="seg">${[['fy', 'This year'], ['3m', '3 months'], ['month', 'This month'], ['all', 'All time']].map(p => `<button class="${r.per === p[0] ? 'on' : ''}" onclick="setPer('${p[0]}')">${p[1]}</button>`).join('')}</div>`, 'full')
     + f('From', inp('rep.from', r.from, 'type="date" onchange="S.rep.per=\'\'"')) + f('To', inp('rep.to', r.to, 'type="date" onchange="S.rep.per=\'\'"'));
@@ -1239,8 +1242,8 @@ function makeReport() {
   const r = S.rep, f = { type: r.type, from: r.from, to: r.to };
   if (r.type === 'client') { if (!r.client) return showErr(new Error('Pick the client first')); f.clients = [r.client]; }
   if (r.type === 'clients') f.clients = r.clients.slice();
-  if (r.type === 'size') { if (!r.sku) return showErr(new Error('Pick the size first')); f.skus = [r.sku]; }
-  if (r.type === 'sizes') { f.product = r.product; f.skus = r.skus.slice(); }
+  if (r.type === 'thick') { if (!r.thk) return showErr(new Error('Pick the thickness first')); f.thks = [r.thk]; f.product = r.product; }
+  if (r.type === 'thicks') { f.product = r.product; f.thks = r.thks.slice(); }
   if ((r.type === 'pending' || r.type === 'register') && r.client) f.clients = [r.client];
   if (r.type === 'pending') { f.from = ''; f.to = ''; }
   if (f.from && f.to && f.from > f.to) return showErr(new Error('"From" date is after the "To" date'));
